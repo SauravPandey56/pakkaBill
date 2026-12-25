@@ -1,0 +1,29 @@
+
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+next-env.d.ts
+
+# Environment variables and secrets
+.env*
+!.env.example
+
+# Local email testing
+.dev-mail/
+
+# Generated files
+src/generated/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.wrangler/
+
+# Internal documentation
+*.md
+!/README.md
+docs/
+.claude/

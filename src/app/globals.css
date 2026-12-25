@@ -1,0 +1,260 @@
+/* Hallmark · shape: Bill book, torn leaf by leaf · genre: modern-minimal · theme: custom · job: sign up · idea: "The site is an Indian bill book: white original, pink duplicate, yellow triplicate" · vibe: "shop counter, carbon copy, exact, bold"
+ * paper: oklch(98.5% 0.004 100) · accent: oklch(52% 0.17 8) · display: Anek Latin condensed 800 · body: Anek Latin · hero: three bill copies floating in 3D over triplicate yellow, copy left · nav: edge-aligned, wordmark and one action · footer: carbon sheet, wordmark over links · imagery: the product · signature: the rough chit that turns into a pakka bill as you scroll
+ * axes: light/grotesk-heavy/chromatic-rose · posture: full palette (triplicate yellow field, carbon ink field, duplicate pink signal) · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V4 · weakest: R, one scroll story carries the motion so every other section holds still */
+/* waive 58, 59, 8: the brief fixes thirteen homepage sections and their order · waive 27: pointer depth on the hero is in the brief and stops under reduced motion */
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-paper: oklch(98.5% 0.004 100);
+  --color-canvas: oklch(97.2% 0.004 268);
+  --color-leaf: oklch(96% 0.006 265);
+  --color-sheet: oklch(99.6% 0.002 100);
+  --color-canary: oklch(88.5% 0.155 97);
+  --color-canary-pale: oklch(95.5% 0.065 99);
+  --color-ink: oklch(24% 0.035 268);
+  --color-ink-2: oklch(33% 0.035 268);
+  --color-body: oklch(39% 0.028 268);
+  --color-muted: oklch(50% 0.022 268);
+  --color-rule: oklch(88% 0.012 268);
+  --color-edge: oklch(64% 0.02 268);
+  --color-pink: oklch(86% 0.075 5);
+  --color-pink-pale: oklch(95% 0.024 5);
+  --color-rose: oklch(52% 0.17 8);
+  /* The two data colours. With rose they are the only ones a chart may use, in this order. */
+  --color-carbon: oklch(47% 0.13 268);
+  --color-carbon-pale: oklch(94% 0.022 268);
+  --color-marigold: oklch(65.2% 0.139 73.1);
+  --color-focus: oklch(52% 0.19 8);
+  --color-on-ink: oklch(93% 0.012 268);
+  --color-on-ink-muted: oklch(77% 0.02 268);
+  --color-error: oklch(50% 0.19 27);
+  --color-error-pale: oklch(96% 0.02 27);
+  --color-success: oklch(43% 0.1 155);
+  --color-success-pale: oklch(95.5% 0.03 155);
+
+  --font-body: var(--font-anek), system-ui, sans-serif;
+  --default-font-family: var(--font-body);
+
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lead: clamp(1.1875rem, 0.4vw + 1.05rem, 1.4375rem);
+  --text-title: clamp(1.375rem, 0.6vw + 1.1rem, 1.75rem);
+  --text-section: clamp(2.375rem, 3.2vw + 1.1rem, 4rem);
+  --text-display: clamp(3.25rem, 6.4vw + 0.9rem, 7rem);
+
+  --radius-control: 8px;
+  --radius-card: 14px;
+  /* For things made of paper. */
+  --radius-leaf: 4px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --shadow-card: 0 0 0 1px oklch(24% 0.035 268 / 0.07), 0 1px 2px oklch(24% 0.035 268 / 0.05);
+  --shadow-float: 0 0 0 1px oklch(24% 0.035 268 / 0.08), 0 4px 10px -4px oklch(24% 0.035 268 / 0.12), 0 24px 48px -16px oklch(24% 0.035 268 / 0.24);
+  --shadow-sheet: 0 1px 2px oklch(24% 0.035 268 / 0.08), 0 18px 40px -18px oklch(24% 0.035 268 / 0.28);
+  --container-page: 82rem;
+}
+
+:root {
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-enter: 420ms;
+  --dur-draw: 700ms;
+  /* Height of whatever is pinned to the top of the window, for anything that pins itself below it. */
+  --bar: 4rem;
+  --z-sticky-nav: 300;
+  --z-toast: 500;
+}
+
+@layer base {
+  html, body { overflow-x: clip; }
+  html { scroll-padding-block: 6rem 7rem; scrollbar-color: var(--color-edge) var(--color-paper); }
+  body {
+    background: var(--color-paper); color: var(--color-body); font-size: var(--text-base); line-height: 1.55;
+    font-synthesis: none; -webkit-font-smoothing: antialiased; caret-color: var(--color-rose);
+  }
+  ::selection { background: var(--color-canary); color: var(--color-ink); }
+  :focus-visible { outline: 2.5px solid var(--color-focus); outline-offset: 2px; }
+  .on-ink :focus-visible { outline-color: var(--color-canary); }
+  h1, h2, h3 { color: var(--color-ink); overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+  p, li, dd { text-wrap: pretty; }
+  a { text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+  strong, b { font-weight: 600; }
+  button, [role="button"], summary, label:has(input) { cursor: pointer; }
+  :disabled { cursor: not-allowed; }
+  [hidden] { display: none !important; }
+}
+
+@layer components {
+  .wrap { --gutter: clamp(1rem, 4vw, 3.5rem); width: 100%; max-width: var(--container-page); margin-inline: auto; padding-inline: var(--gutter); }
+  /* The working area beside the sidebar. */
+  .work { --gutter: clamp(1rem, 3vw, 2.5rem); width: 100%; max-width: 92rem; margin-inline: auto; padding: 1.75rem var(--gutter) 4rem; }
+  @media (min-width: 64rem) { .work { --bar: 0rem; } }
+  .display { font-weight: 800; font-stretch: 78%; font-size: var(--text-display); line-height: 0.94; letter-spacing: -0.012em; }
+  .section-head { font-weight: 800; font-stretch: 80%; font-size: var(--text-section); line-height: 1; letter-spacing: -0.01em; }
+  /* Page heads on working screens stay one size. */
+  .app-head { font-weight: 800; font-stretch: 84%; font-size: 2.125rem; line-height: 1.05; }
+  .card-title { color: var(--color-ink); font-weight: 600; font-size: 1.0625rem; line-height: 1.3; }
+  .figure { color: var(--color-ink); font-weight: 700; font-stretch: 86%; font-size: clamp(1.5rem, 1vw + 1.05rem, 1.875rem); line-height: 1.1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  /* Shrinks a long amount to its container (--chars is its length), so that no number breaks in two. */
+  .figure-fit { font-size: min(clamp(1.5rem, 1vw + 1.05rem, 1.875rem), 100cqi / (var(--chars) * 0.52)); }
+  .figure-lead { font-size: clamp(2.375rem, 2.4vw + 1.2rem, 3.25rem); font-stretch: 80%; line-height: 1; }
+  .title { font-weight: 800; font-stretch: 88%; font-size: var(--text-title); line-height: 1.15; }
+  .num { font-variant-numeric: tabular-nums; }
+  .prose-link { color: var(--color-rose); text-decoration-line: underline; }
+  .prose-link:hover { color: var(--color-ink); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.125rem 1.125rem 0;
+    border: 1.5px solid transparent; border-radius: var(--radius-control); font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; touch-action: manipulation;
+    transition: background-color var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn[aria-busy="true"] { cursor: progress; }
+  .btn-lg { min-height: 3.25rem; padding-inline: 1.5rem; font-size: 1.125rem; }
+  .btn-sm { min-height: 2.25rem; padding-inline: 0.75rem; font-size: var(--text-sm); }
+  .btn-primary { background: var(--color-ink); color: var(--color-paper); }
+  .btn-primary:hover { background: var(--color-ink-2); }
+  /* The same button on a dark band. There is one filled style on any surface. */
+  .on-ink .btn-primary { background: var(--color-canary); color: var(--color-ink); }
+  .on-ink .btn-primary:hover { background: var(--color-canary-pale); }
+  .btn-quiet { background: transparent; border-color: var(--color-edge); color: var(--color-ink); }
+  .btn-quiet:hover { background: var(--color-leaf); border-color: var(--color-ink); }
+  .on-ink .btn-quiet { border-color: var(--color-on-ink-muted); color: var(--color-paper); }
+  .on-ink .btn-quiet:hover { background: var(--color-ink-2); border-color: var(--color-paper); }
+  .btn-plain { padding-inline: 0.625rem; color: var(--color-ink); }
+  .btn-plain:hover { background: var(--color-leaf); }
+  .btn-danger { border-color: var(--color-error); color: var(--color-error); }
+  .btn-danger:hover { background: var(--color-error-pale); }
+  /* After the variants, so it wins. Busy controls keep their colours. */
+  .btn:disabled:not([aria-busy="true"], [aria-busy="true"] *) { background: var(--color-leaf); border-color: var(--color-rule); color: var(--color-muted); cursor: not-allowed; transform: none; }
+  .btn-plain:disabled:not([aria-busy="true"], [aria-busy="true"] *) { background: transparent; border-color: transparent; }
+
+  .control {
+    width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem 0.375rem; border: 1px solid var(--color-edge); border-radius: var(--radius-control);
+    background: var(--color-sheet); color: var(--color-ink); font-size: 1rem; line-height: 1.4;
+  }
+  .control:hover { border-color: var(--color-ink); }
+  /* Ink, not the usual rose: a focused field must not look like one with an error. */
+  .control:focus-visible { outline-color: var(--color-ink); outline-offset: -1px; }
+  .control::placeholder { color: var(--color-muted); }
+  .control[aria-invalid="true"] { border-color: var(--color-error); }
+  .control:disabled:not([aria-busy="true"] *) { background: var(--color-leaf); color: var(--color-muted); }
+  .control-lg { min-height: 3.5rem; font-size: 1.625rem; font-weight: 700; }
+  textarea.control { min-height: 5.5rem; resize: vertical; }
+  select.control {
+    appearance: none; padding-right: 2.25rem; background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 0.75rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23303650' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  }
+
+  .chip {
+    display: flex; align-items: center; min-height: 2.75rem; padding: 0.125rem 0.875rem 0; border: 1.5px solid var(--color-edge); border-radius: var(--radius-control);
+    background: var(--color-sheet); color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; line-height: 1.25; touch-action: manipulation;
+    transition: background-color var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out);
+  }
+  .chip:hover { border-color: var(--color-ink); }
+  .chip:has(:checked) { border-color: var(--color-ink); background: var(--color-canary); }
+  .chip:has(:focus-visible) { outline: 2.5px solid var(--color-focus); outline-offset: 2px; }
+  .slider { width: 100%; height: 2.75rem; accent-color: var(--color-ink); touch-action: manipulation; }
+
+  /* One block of a bar drawn to scale. It slides in from the left, so its ink edge stays sharp. */
+  .share { position: absolute; inset: 0 -1.5px 0 0; border-right: 1.5px solid var(--color-ink); transition: transform 360ms var(--ease-out); }
+
+  /* A shop's price tag: two cut corners and a punched hole. The outer layer is the ink outline. */
+  .price-tag { --cut: polygon(2.25rem 0, 100% 0, 100% 100%, 2.25rem 100%, 0 calc(100% - 2.25rem), 0 2.25rem); position: relative; padding: 1.5px; clip-path: var(--cut); background: var(--color-ink); }
+  .price-tag-face { padding: 1.5rem 1rem 1.5rem 4rem; clip-path: var(--cut); background: var(--color-canary); }
+  .price-tag-face::before { content: ""; position: absolute; top: 50%; left: 1.75rem; width: 1.25rem; height: 1.25rem; margin-top: -0.625rem; border: 1.5px solid var(--color-ink); border-radius: 50%; background: var(--color-sheet); }
+
+  .card { min-width: 0; border-radius: var(--radius-card); background: var(--color-sheet); box-shadow: var(--shadow-card); }
+  /* Only for bars that float over scrolling content. Without blur support it is simply solid. */
+  .glass { background: var(--glass, var(--color-sheet)); }
+  @supports (backdrop-filter: blur(1px)) {
+    .glass { background: color-mix(in oklab, var(--glass, var(--color-sheet)) var(--glass-body, 82%), transparent); backdrop-filter: blur(14px) saturate(1.4); }
+  }
+  .popover { border-radius: var(--radius-card); background: var(--color-sheet); box-shadow: var(--shadow-float); }
+  /* Menus and dialogs rise from where they were opened, and leave a little faster. */
+  .popover[popover], dialog.popover {
+    opacity: 0; translate: 0 -6px;
+    transition: opacity 140ms var(--ease-out), translate 140ms var(--ease-out), overlay 140ms allow-discrete, display 140ms allow-discrete;
+  }
+  .popover:popover-open, dialog.popover[open] { opacity: 1; translate: none; transition-duration: var(--dur-short); }
+  @starting-style { .popover:popover-open, dialog.popover[open] { opacity: 0; translate: 0 -6px; } }
+  dialog.popover::backdrop { background: color-mix(in oklab, var(--color-ink) 55%, transparent); }
+  /* Positioned, so screen-reader text inside it scrolls with it and never widens the page. */
+  .table { position: relative; width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  .table th { padding: 0.625rem 0.75rem; border-bottom: 1.5px solid var(--color-ink); color: var(--color-ink); font-weight: 600; text-align: left; white-space: nowrap; }
+  .table td { padding: 0.75rem; border-bottom: 1px solid var(--color-rule); vertical-align: top; }
+  @media (width < 40rem) { .table :is(th, td) { padding-inline: 0.5rem; } }
+
+  /* The perforation between two leaves of the bill book. Takes the colour of the leaf above. */
+  .tear { position: relative; }
+  .tear::after {
+    content: ""; position: absolute; z-index: 1; inset: 100% 0 auto; height: 10px; margin-top: -1.5px; background: inherit;
+    mask: radial-gradient(circle at 9px 9px, transparent 5px, black 5.6px) -9px 0 / 18px 10px repeat-x;
+  }
+
+  .skeleton { border-radius: var(--radius-leaf); background: var(--color-rule); animation: breathe 1.6s var(--ease-in-out) infinite alternate; }
+  .prose { max-width: 68ch; }
+  .prose > * + * { margin-top: 1rem; }
+  .prose h2 { margin-top: 2.75rem; font-weight: 800; font-stretch: 88%; font-size: var(--text-title); line-height: 1.2; }
+  .prose h3 { margin-top: 1.75rem; font-weight: 600; font-size: 1.1875rem; }
+  .prose ul { list-style: disc; padding-left: 1.25rem; }
+  .prose ol { list-style: decimal; padding-left: 1.25rem; }
+  .prose li + li { margin-top: 0.375rem; }
+  .prose a:not(.btn) { color: var(--color-rose); text-decoration-line: underline; }
+}
+@keyframes breathe { from { opacity: 0.45; } to { opacity: 0.9; } }
+
+/*
+ * The printed page on screen. Sizes are in em against a font size tied to the
+ * sheet's own width (9pt on a 595pt page), so it keeps A4 proportions at any size.
+ */
+@layer components {
+  .sheet { container-type: inline-size; width: 100%; background: var(--color-sheet); color: var(--color-ink); box-shadow: var(--shadow-sheet); }
+  /* Off-screen pages skip layout. min-height already holds their A4 shape, so nothing jumps. */
+  .sheet-page { content-visibility: auto; position: relative; display: flex; flex-direction: column; overflow: hidden; min-height: 141.4cqw; padding: 4.9em 4.45em 3.4em; font-size: 1.5126cqw; line-height: 1.4; font-variant-numeric: tabular-nums; }
+  .sheet-page p, .sheet-page td, .sheet-page dd, .sheet-page li { text-wrap: wrap; overflow-wrap: anywhere; }
+  .sheet-blank { border-bottom: 0.1em dashed var(--color-edge); color: var(--color-muted); font-weight: 400; }
+  .sheet-muted { color: var(--color-muted); }
+  .sheet-title { font-size: 2.2em; font-weight: 800; line-height: 1.15; }
+  .sheet-name { font-size: 1.45em; font-weight: 800; line-height: 1.25; }
+  .sheet-head { display: flex; justify-content: space-between; gap: 2.7em; padding-bottom: 1.6em; border-bottom: 0.13em solid var(--sheet-brand, var(--color-ink)); }
+  .sheet-head[data-style="centered"] { flex-direction: column; align-items: center; gap: 1em; text-align: center; }
+  .sheet-head[data-style="band"] { margin: -4.9em -4.45em 0; padding: 4em 4.45em 2.2em; border: 0; background: var(--sheet-brand); color: var(--sheet-on-brand); }
+  .sheet-brand { color: var(--sheet-brand, var(--color-ink)); }
+  .sheet-head[data-style="band"] .sheet-brand { color: inherit; }
+  .sheet-meta { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 0.1em 0.7em; margin-top: 0.7em; }
+  .sheet-meta dt { color: var(--color-muted); text-align: right; }
+  .sheet-head[data-style="band"] .sheet-meta dt { color: inherit; }
+  .sheet-meta dd { font-weight: 600; text-align: left; }
+  .sheet table { width: 100%; border-collapse: collapse; }
+  .sheet th { padding: 0.7em 0.6em; border-bottom: 0.13em solid var(--sheet-brand, var(--color-ink)); color: var(--sheet-brand, var(--color-ink)); font-weight: 600; text-align: left; white-space: nowrap; }
+  .sheet td { padding: 0.7em 0.6em; border-bottom: 1px solid var(--color-rule); vertical-align: top; }
+  .sheet[data-dense="true"] td, .sheet[data-dense="true"] th { padding-block: 0.35em; }
+  .sheet[data-table="grid"] .sheet-items :is(td, th) { border-inline: 1px solid var(--color-rule); }
+  .sheet .r { text-align: right; white-space: nowrap; }
+  .sheet-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 0.4em; padding-top: 0.5em; border-top: 0.2em solid var(--color-ink); font-size: 1.45em; font-weight: 800; }
+  .sheet-watermark { position: absolute; inset: 0; display: grid; align-content: space-evenly; pointer-events: none; font-size: 4.45em; font-weight: 800; text-align: center; color: var(--color-ink); opacity: 0.09; }
+  .sheet-watermark span { rotate: -32deg; white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+@media print { .no-print { display: none !important; } }
+@layer components {
+  .chart-bar { transform-origin: bottom; animation: rise var(--dur-draw) var(--ease-out) backwards; transition: opacity var(--dur-short) var(--ease-out); }
+  .chart-line { animation: draw var(--dur-draw) var(--ease-in-out) backwards; }
+  .chart-share { transform-origin: left; animation: spread var(--dur-draw) var(--ease-out) backwards; }
+  /* Cards arrive once, one after the other. Set --i on each. */
+  .arrive { animation: arrive var(--dur-enter) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+  /* While a new date range loads, the old figures stay and step back. */
+  .scoped { transition: opacity var(--dur-short) var(--ease-out); }
+  main:has([data-loading]) .scoped { opacity: 0.55; }
+}
+@keyframes rise { from { transform: scaleY(0); } }
+@keyframes spread { from { transform: scaleX(0); } }
+@keyframes draw { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% 0 -10% 0); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }

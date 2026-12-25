@@ -1,0 +1,20 @@
+# Local development database only. Bound to loopback.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: pakkabill-db
+    environment:
+      POSTGRES_USER: pakka
+      POSTGRES_PASSWORD: pakka_local_dev
+      POSTGRES_DB: pakka_dev
+    ports:
+      - "127.0.0.1:5442:5432"
+    volumes:
+      - pakka_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pakka -d pakka_dev"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  pakka_pgdata:
