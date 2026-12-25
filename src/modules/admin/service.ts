@@ -2,9 +2,10 @@ import "server-only";
 import { z } from "zod";
 import type { PaymentStatus, Prisma, SubscriptionStatus, UserRole, UserStatus } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
-import { db } from "@/lib/db";
+import { db, uniqueViolation } from "@/lib/db";
 import { AppError, notFound } from "@/lib/errors";
 import { pageOf, searchOf } from "@/lib/paging";
+import { accountLabel, adminUsername } from "@/modules/auth/admin-username";
 import { RENEWAL_GRACE_DAYS } from "@/modules/subscription/entitlements";
 import { syncSubscription } from "@/modules/subscription/service";
 import { auditWhere, type AuditGroup } from "./audit-labels";
@@ -45,27 +46,27 @@ export async function listUsers(filters: { search?: string; plan?: "free" | "pre
   const page = pageOf(filters.page);
   const search = searchOf(filters.search);
   const where: Prisma.UserWhereInput = {
-    ...(search && { OR: [{ email: { contains: search, mode: "insensitive" } }, { name: { contains: search, mode: "insensitive" } }] }),
+    ...(search && { OR: [{ email: { contains: search, mode: "insensitive" } }, { name: { contains: search, mode: "insensitive" } }, { adminUsername: { contains: search, mode: "insensitive" } }] }),
     ...(filters.plan && { subscriptions: { [filters.plan === "premium" ? "some" : "none"]: premiumNow() } }),
   };
   const [rows, total] = await Promise.all([
     db.user.findMany({
       where, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE,
       select: {
-        id: true, email: true, name: true, role: true, status: true, createdAt: true, lastLoginAt: true,
+        id: true, email: true, adminUsername: true, name: true, role: true, status: true, createdAt: true, lastLoginAt: true,
         _count: { select: { invoices: true } }, subscriptions: { where: premiumNow(), select: { id: true }, take: 1 },
       },
     }),
     db.user.count({ where }),
   ]);
-  return { ...paged(total, page), users: rows.map(({ subscriptions, _count, ...user }) => ({ ...user, invoices: _count.invoices, premium: subscriptions.length > 0 })) };
+  return { ...paged(total, page), users: rows.map(({ subscriptions, _count, email, adminUsername, ...user }) => ({ ...user, label: accountLabel({ email, adminUsername }), invoices: _count.invoices, premium: subscriptions.length > 0 })) };
 }
 
 export async function listSubscriptions(filters: { status?: SubscriptionStatus; page?: number }) {
   const page = pageOf(filters.page);
   const where = { status: filters.status };
   const [subscriptions, total] = await Promise.all([
-    db.subscription.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE, include: { user: { select: { email: true } } } }),
+    db.subscription.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE, include: { user: { select: { email: true, adminUsername: true } } } }),
     db.subscription.count({ where }),
   ]);
   return { ...paged(total, page), subscriptions };
@@ -75,7 +76,7 @@ export async function listPayments(filters: { status?: PaymentStatus; page?: num
   const page = pageOf(filters.page);
   const where = { status: filters.status };
   const [payments, total] = await Promise.all([
-    db.payment.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE, include: { user: { select: { email: true } } } }),
+    db.payment.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE, include: { user: { select: { email: true, adminUsername: true } } } }),
     db.payment.count({ where }),
   ]);
   return { ...paged(total, page), payments };
@@ -85,19 +86,22 @@ export async function listAuditLogs(filters: { group?: AuditGroup; page?: number
   const page = pageOf(filters.page);
   const where = filters.group ? auditWhere(filters.group) : {};
   const [logs, total] = await Promise.all([
-    db.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE, include: { actor: { select: { email: true } } } }),
+    db.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE, include: { actor: { select: { email: true, adminUsername: true } } } }),
     db.auditLog.count({ where }),
   ]);
-  const people = await db.user.findMany({ where: { id: { in: logs.filter((log) => log.targetType === "User").map((log) => log.targetId) } }, select: { id: true, email: true } });
-  const emails = new Map(people.map((user) => [user.id, user.email]));
-  return { ...paged(total, page), logs: logs.map((log) => ({ ...log, targetEmail: emails.get(log.targetId) })) };
+  const people = await db.user.findMany({ where: { id: { in: logs.filter((log) => log.targetType === "User").map((log) => log.targetId) } }, select: { id: true, email: true, adminUsername: true } });
+  const labels = new Map(people.map((user) => [user.id, accountLabel(user)]));
+  return { ...paged(total, page), logs: logs.map(({ actor, ...log }) => ({ ...log, actor: actor && accountLabel(actor), target: labels.get(log.targetId) })) };
 }
 
 export const adminUserAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("suspend") }),
   z.object({ action: z.literal("reactivate") }),
   z.object({ action: z.literal("sign_out") }),
-  z.object({ action: z.literal("set_role"), role: z.enum(["USER", "ADMIN"]) }),
+  z.discriminatedUnion("role", [
+    z.object({ action: z.literal("set_role"), role: z.literal("USER") }),
+    z.object({ action: z.literal("set_role"), role: z.literal("ADMIN"), username: adminUsername }),
+  ]),
 ]);
 
 export async function applyUserAction(actorId: string, userId: string, input: z.infer<typeof adminUserAction>): Promise<void> {
@@ -113,10 +117,16 @@ export async function applyUserAction(actorId: string, userId: string, input: z.
     if (!user) throw notFound("That user");
     if (input.action === "suspend") await tx.user.update({ where: { id: userId }, data: { status: "SUSPENDED" } });
     if (input.action === "reactivate") await tx.user.update({ where: { id: userId }, data: { status: "ACTIVE" } });
-    if (input.action === "set_role") await tx.user.update({ where: { id: userId }, data: { role: input.role } });
+    if (input.action === "set_role") {
+      if (input.role === "ADMIN" && user.role === "ADMIN") throw new AppError(409, "ALREADY_ADMIN", "This account is an admin already.");
+      await tx.user.update({ where: { id: userId }, data: { role: input.role, adminUsername: input.role === "ADMIN" ? input.username : null } });
+    }
     // Reactivation is the only change that should leave existing sessions alone.
     if (input.action !== "reactivate") await tx.session.deleteMany({ where: { userId } });
     await audit(tx, { actorId, action: `admin.user.${input.action}`, targetType: "User", targetId: userId, metadata: { before: { role: user.role, status: user.status }, ...("role" in input && { role: input.role }) } });
+  }).catch((error: unknown) => {
+    if (uniqueViolation(error)) throw new AppError(409, "USERNAME_TAKEN", "Another admin has that username.", { username: "Choose a different username" });
+    throw error;
   });
 }
 

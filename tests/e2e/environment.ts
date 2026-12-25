@@ -7,4 +7,4 @@ export const DATABASE_URL = `${DATABASE_SERVER}/pakka_test_e2e`;
 /** Made-up values for the test server. global-setup makes this admin with npm run admin:bootstrap. */
 export const ADMIN_ROUTE_SECRET = "e2e-admin-route-0123456789abcdefghij";
 export const ADMIN_PATH = `/admin/${ADMIN_ROUTE_SECRET}`;
-export const FIRST_ADMIN = { username: "first.admin@pakka.test", password: "e2e bootstrap pass phrase" };
+export const FIRST_ADMIN = { username: "first.admin", password: "e2e bootstrap pass phrase" };

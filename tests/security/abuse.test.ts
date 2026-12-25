@@ -194,7 +194,7 @@ describe("admin access", () => {
   it("is refused to visitors and ordinary users, whatever they send", async () => {
     const target = await makeUser();
     const params = { id: target.id };
-    const body = { action: "set_role", role: "ADMIN" };
+    const body = { action: "set_role", role: "ADMIN", username: "mallory.desk" };
     expect((await new TestClient().call(adminUser, { method: "PATCH", params, body })).status).toBe(401);
     const user = await register("a@pakka.test");
     expect((await user.call(adminUser, { method: "PATCH", params, body, headers: { "x-role": "ADMIN" } })).status).toBe(403);

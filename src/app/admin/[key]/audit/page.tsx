@@ -44,7 +44,7 @@ export default async function AdminAuditPage({ params, searchParams }: { params:
                         <td className="num whitespace-nowrap max-md:hidden">{when(log.createdAt)}</td>
                         <td><AuditTag action={log.action} /><span className="mt-1 block text-xs text-muted wrap-anywhere">{log.action}</span><span className="mt-1.5 block text-sm wrap-anywhere md:hidden"><span className="num block">{when(log.createdAt)}</span>{actorOf(log)}</span></td>
                         <td className="wrap-anywhere max-md:hidden">{actorOf(log)}</td>
-                        <td className="wrap-anywhere"><span className="block font-semibold text-ink">{log.targetEmail ?? log.targetType}</span><span className="num block text-xs text-muted">{log.targetId}</span><span className="num mt-1.5 block text-xs xl:hidden">{details(log)}</span></td>
+                        <td className="wrap-anywhere"><span className="block font-semibold text-ink">{log.target ?? log.targetType}</span><span className="num block text-xs text-muted">{log.targetId}</span><span className="num mt-1.5 block text-xs xl:hidden">{details(log)}</span></td>
                         <td className="num max-w-80 text-sm wrap-anywhere max-xl:hidden">{details(log)}</td>
                       </tr>
                     ))}

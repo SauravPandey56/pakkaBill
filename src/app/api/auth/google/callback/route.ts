@@ -10,7 +10,7 @@ import { cookieName, cookieOptions, createSession, requireRecentLogin, safeNextP
 const attemptSchema = z.object({ state: z.string(), nonce: z.string(), verifier: z.string(), next: z.string(), link: z.boolean() });
 
 /** Messages shown on the login page, keyed so nothing from the URL is ever echoed. */
-const KNOWN = new Set(["BAD_STATE", "GOOGLE_UNVERIFIED", "LINK_REQUIRED", "GOOGLE_IN_USE", "SUSPENDED", "LOGIN_AGAIN"]);
+const KNOWN = new Set(["BAD_STATE", "GOOGLE_UNVERIFIED", "LINK_REQUIRED", "GOOGLE_IN_USE", "GOOGLE_NOT_ALLOWED", "SUSPENDED", "LOGIN_AGAIN"]);
 
 export const GET = route("public", async ({ request, user }) => {
   const query = request.nextUrl.searchParams;

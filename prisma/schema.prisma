@@ -99,6 +99,8 @@ model User {
   name            String
   passwordHash    String?
   role            UserRole   @default(USER)
+  /// What an admin logs in with instead of the email. A check in the migration keeps it to admins.
+  adminUsername   String?    @unique @db.VarChar(32)
   status          UserStatus @default(ACTIVE)
   emailVerifiedAt DateTime
   lastLoginAt     DateTime?

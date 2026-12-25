@@ -7,6 +7,7 @@ import { Pagination } from "@/components/ui/pagination";
 import type { SubscriptionStatus } from "@/generated/prisma/enums";
 import { formatInstant } from "@/lib/dates";
 import { listSubscriptions } from "@/modules/admin/service";
+import { accountLabel } from "@/modules/auth/admin-username";
 import { adminBase, requirePageAdmin, type AdminParams } from "@/modules/auth/session";
 import { SUBSCRIPTION_LABELS } from "@/modules/subscription/labels";
 
@@ -29,7 +30,7 @@ export default async function AdminSubscriptionsPage({ params, searchParams }: {
               <tbody>
                 {subscriptions.map((row) => (
                   <tr key={row.id}>
-                    <td className="wrap-anywhere">{row.user.email}<span className="num block text-xs text-muted xl:hidden"><span className="md:hidden">{row.currentPeriodEnd ? `Paid until ${formatInstant(row.currentPeriodEnd)}` : "Not paid"}. </span>Started {formatInstant(row.createdAt)}, {row.providerSubscriptionId}</span></td>
+                    <td className="wrap-anywhere">{accountLabel(row.user)}<span className="num block text-xs text-muted xl:hidden"><span className="md:hidden">{row.currentPeriodEnd ? `Paid until ${formatInstant(row.currentPeriodEnd)}` : "Not paid"}. </span>Started {formatInstant(row.createdAt)}, {row.providerSubscriptionId}</span></td>
                     <td><Tag tone={SUBSCRIPTION_LABELS[row.status][1]}>{SUBSCRIPTION_LABELS[row.status][0]}</Tag>{row.cancelAtPeriodEnd && row.status === "ACTIVE" && <span className="block text-sm text-muted">Ends with this period</span>}</td>
                     <td className="num whitespace-nowrap max-xl:hidden">{formatInstant(row.createdAt)}</td>
                     <td className="num whitespace-nowrap max-md:hidden">{row.currentPeriodEnd ? formatInstant(row.currentPeriodEnd) : "Not paid"}</td>

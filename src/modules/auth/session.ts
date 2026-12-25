@@ -24,6 +24,7 @@ const TOUCH_AFTER = DAY;
 export interface SessionUser {
   id: string;
   email: string;
+  adminUsername: string | null;
   name: string;
   role: UserRole;
   sessionId: string;
@@ -42,13 +43,15 @@ export const readSessionToken = (jar: CookieReader): string | undefined => jar.g
 /**
  * Signs someone in. Pass the password hash that was checked: if the password was replaced, or the
  * account suspended, while the login was under way, no session is made.
+ * An admin with a username gets one only from the login that checked that username. Every other way
+ * in ends here too, so email, a password reset and Google cannot sign that admin in.
  */
-export async function createSession(userId: string, userAgent: string | null, checkedHash?: string): Promise<string> {
+export async function createSession(userId: string, userAgent: string | null, checked: { passwordHash?: string; adminUsername?: string } = {}): Promise<string> {
   const token = randomToken();
   const now = Date.now();
   await db.$transaction(async (tx) => {
     const [user] = await tx.user.updateManyAndReturn({
-      where: { id: userId, status: "ACTIVE", passwordHash: checkedHash }, data: { lastLoginAt: new Date(now) }, select: { role: true },
+      where: { id: userId, status: "ACTIVE", passwordHash: checked.passwordHash, adminUsername: checked.adminUsername ?? null }, data: { lastLoginAt: new Date(now) }, select: { role: true },
     });
     if (!user) throw new AppError(401, "BAD_CREDENTIALS", "This account changed while you were logging in. Try again.");
     const admin = user.role === "ADMIN";
@@ -73,7 +76,7 @@ export function clearSessionCookie(response: NextResponse): void {
 export async function resolveSession(token: string): Promise<SessionUser | null> {
   const session = await db.session.findUnique({
     where: { tokenHash: sha256(token) },
-    include: { user: { select: { id: true, email: true, name: true, role: true, status: true } } },
+    include: { user: { select: { id: true, email: true, adminUsername: true, name: true, role: true, status: true } } },
   });
   const now = Date.now();
   if (!session || session.expiresAt.getTime() <= now || session.user.status !== "ACTIVE") return null;
@@ -81,8 +84,8 @@ export async function resolveSession(token: string): Promise<SessionUser | null>
     const expiresAt = new Date(Math.min(now + SESSION_DAYS * DAY, session.createdAt.getTime() + SESSION_MAX_DAYS * DAY));
     await db.session.updateMany({ where: { id: session.id }, data: { lastSeenAt: new Date(now), expiresAt } });
   }
-  const { id, email, name, role } = session.user;
-  return { id, email, name, role, sessionId: session.id, signedInAt: session.createdAt };
+  const { id, email, adminUsername, name, role } = session.user;
+  return { id, email, adminUsername, name, role, sessionId: session.id, signedInAt: session.createdAt };
 }
 
 export const revokeSession = (token: string) => db.session.deleteMany({ where: { tokenHash: sha256(token) } });
@@ -120,19 +123,27 @@ export function adminBase(): string | undefined {
 
 export type AdminParams = Promise<{ key: string }>;
 
-/** Stands for the admin area in ?next=, so that the secret address stays out of the login page, its links and query strings. */
-export const ADMIN_NEXT = "/admin";
-
-/**
- * Checks the secret part of the address, then the role. A wrong address is a 404 for everyone.
- * At the right one a visitor is asked to log in, and anyone who is not an admin gets the same 404
- * as at a wrong one. The role is the lock: knowing the address opens nothing.
- */
-export async function requirePageAdmin(params: AdminParams): Promise<SessionUser> {
+/** Whether this is the secret part of the admin address. Knowing it opens nothing: every caller also checks who is asking. */
+export function isAdminAddress(key: string): boolean {
   const secret = env().ADMIN_ROUTE_SECRET;
-  if (!secret || !safeEqual((await params).key, secret)) notFoundPage();
-  const user = await requirePageUser(ADMIN_NEXT);
-  return user.role === "ADMIN" ? user : notFoundPage();
+  return secret !== undefined && safeEqual(key, secret);
+}
+
+/** Who is at the admin address, or null for a visitor. A wrong address, and anyone logged in who is not an admin, get the same 404. */
+async function atAdminAddress(params: AdminParams): Promise<SessionUser | null> {
+  if (!isAdminAddress((await params).key)) notFoundPage();
+  const user = await currentUser();
+  return !user || user.role === "ADMIN" ? user : notFoundPage();
+}
+
+/** For every admin page. The role in the database is the lock. A visitor is asked to log in. */
+export async function requirePageAdmin(params: AdminParams): Promise<SessionUser> {
+  return (await atAdminAddress(params)) ?? redirect(`${adminBase()}/login`);
+}
+
+/** For the admin login page, which an admin who is already logged in skips. */
+export async function requireAdminLogin(params: AdminParams): Promise<void> {
+  if (await atAdminAddress(params)) redirect(adminBase()!);
 }
 
 /** Only same-site paths are allowed as a post-login destination. */

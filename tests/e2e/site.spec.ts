@@ -26,6 +26,91 @@ test("every public page has its own metadata, one h1 and working links", async (
   expect(sitemap.match(/<loc>/g)).toHaveLength(PAGES.length);
 });
 
+test("the footer has five groups, safe outside links and works from the keyboard", async ({ page }) => {
+  const errors = watchForErrors(page);
+  await page.clock.setFixedTime("2031-02-01T06:00:00Z"); // The year must not be the one the site was built in.
+  await page.goto("/about");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByRole("heading")).toHaveText(["Free tools", "Product", "Legal", "Connect"]);
+  await expect(footer.getByRole("navigation", { name: "Free tools" }).getByRole("link")).toHaveText(TOOLS.map((tool) => tool.name));
+  await expect(footer.getByRole("navigation", { name: "Product" }).getByRole("link")).toHaveCount(5);
+  await expect(footer.getByRole("navigation", { name: "Legal" }).getByRole("link")).toHaveCount(3);
+  await expect(footer.getByText("© 2031 PakkaBill. All rights reserved.")).toBeVisible();
+  await expect(footer.getByText("It does not file GST returns and is not connected to the GST portal.")).toBeVisible();
+
+  const email = footer.getByRole("link", { name: "Email pandeysaurav108@gmail.com" });
+  await expect(email).toHaveAttribute("href", "mailto:pandeysaurav108@gmail.com");
+  const outside = { LinkedIn: "https://www.linkedin.com/in/sauravpandey56", GitHub: "https://github.com/SauravPandey56", "View PakkaBill on GitHub": "https://github.com/SauravPandey56/pakkaBill" };
+  for (const [name, href] of Object.entries(outside)) {
+    const link = footer.getByRole("link", { name: `${name} (opens in a new tab)`, exact: true });
+    await expect(link).toHaveAttribute("href", href);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  }
+
+  // Tab visits every link in the order it is read, with an outline.
+  const all = await footer.getByRole("link").all();
+  expect(all).toHaveLength(21);
+  await all[0]!.focus();
+  for (const link of all.slice(1)) {
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS("outline-style", "solid");
+  }
+
+  // The analytics question, which this build leaves out, does not hide the last lines.
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML("beforeend", '<div id="analytics-choice" style="position:fixed;bottom:1rem;left:1rem;right:1rem;height:9rem"></div>');
+    scrollTo({ top: document.body.scrollHeight, behavior: "instant" });
+  });
+  const question = (await page.locator("#analytics-choice").boundingBox())!;
+  const last = (await footer.getByText("It does not file GST returns").boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(question.y);
+  await page.locator("#analytics-choice").evaluate((node) => node.remove());
+
+  // Big enough for a thumb, and inside the screen.
+  await page.setViewportSize({ width: 320, height: 800 });
+  for (const link of await footer.getByRole("link").all()) {
+    const box = (await link.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+  }
+  await footer.getByRole("link", { name: "PakkaBill home" }).click();
+  await expect(page).toHaveURL("/");
+  expect(errors).toEqual([]);
+});
+
+for (const [how, width] of [["the keyboard", 1280], ["a click on a phone", 390]] as const) {
+  test(`every footer link opens its own page with ${how}`, async ({ page, context }) => {
+    await context.route(/^https:\/\/(www\.linkedin|github)\.com\//, (route) => route.fulfill({ contentType: "text/html", body: "Stand-in" }));
+    await page.setViewportSize({ width, height: 844 });
+    const follow = async (name: string) => {
+      const link = page.getByRole("contentinfo").getByRole("link", { name, exact: true });
+      if (width === 390) return link.click();
+      await link.focus();
+      await page.keyboard.press("Enter");
+    };
+    const inside = [
+      ...TOOLS.map((tool) => [tool.name, `/${tool.slug}`, tool.name] as const),
+      ["Features", "/features", "Everything a GST bill needs"], ["Pricing", "/pricing", "Free for five. ₹249 for the rest."], ["FAQ", "/faq", "Straight answers"],
+      ["About", "/about", "Kachcha to pakka"], ["Contact", "/contact", "Write to us"],
+      ["Privacy policy", "/privacy", "Privacy policy"], ["Terms and conditions", "/terms", "Terms and conditions"], ["Refund policy", "/refunds", "Refund policy"],
+      ["PakkaBill home", "/", "Make every bill a pakka bill."],
+    ] as const;
+    await page.goto("/");
+    for (const [name, path, heading] of inside) {
+      await follow(name);
+      await expect(page).toHaveURL(path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+    }
+    for (const [name, url] of [["LinkedIn", "https://www.linkedin.com/in/sauravpandey56"], ["GitHub", "https://github.com/SauravPandey56"], ["View PakkaBill on GitHub", "https://github.com/SauravPandey56/pakkaBill"]] as const) {
+      const [tab] = await Promise.all([page.waitForEvent("popup"), follow(`${name} (opens in a new tab)`)]);
+      await expect(tab).toHaveURL(url);
+      await tab.close();
+    }
+  });
+}
+
 for (const width of [320, 360, 768, 1024, 1280]) {
   test(`no page scrolls sideways at ${width} pixels`, async ({ page, context }) => {
     // Someone for the admin to manage, with a payment and a long address.

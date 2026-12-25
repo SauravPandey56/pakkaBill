@@ -105,6 +105,28 @@ export function LoginForm({ next, google, notice }: AuthProps & { notice?: strin
   );
 }
 
+/** Shown only at the secret address, which it reads from the address bar. The server decides on the username and password. */
+export function AdminLoginForm() {
+  const { busy, error, fields, submit } = useSubmit();
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const base = location.pathname.replace(/\/login\/?$/, "");
+    void submit(form, async () => { await api("POST", "/api/auth/admin", { ...values(form), key: base.split("/")[2] }); await enter(base); });
+  }
+  return (
+    <Leaf stub={<Points points={["Use your admin username. Email and Google do not work here.", "You stay logged in for 12 hours.", "A lost password can only be replaced on the server."]} />}>
+      <Heading title="Admin login" />
+      <form method="post" onSubmit={onSubmit} noValidate className="grid gap-5">
+        {error && <Notice tone="error">{error}</Notice>}
+        <TextField label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={32} error={fields.username} />
+        <PasswordField label="Password" name="password" autoComplete="current-password" error={fields.password} />
+        <SubmitButton size="lg" busy={busy}>Log in</SubmitButton>
+      </form>
+    </Leaf>
+  );
+}
+
 const RESEND_SECONDS = 60;
 
 /** The six-digit code, with paste, SMS-style autofill and a resend timer. */

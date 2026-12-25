@@ -7,6 +7,7 @@ import { PageHead } from "@/components/ui/card";
 import { Notice, Tag } from "@/components/ui/feedback";
 import { formatInstant } from "@/lib/dates";
 import { googleConfigured } from "@/lib/env";
+import { hasEmail } from "@/modules/auth/admin-username";
 import { GOOGLE_ERRORS } from "@/modules/auth/google-errors";
 import { getSignInDetails } from "@/modules/auth/service";
 import { requirePageUser } from "@/modules/auth/session";
@@ -23,7 +24,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const [{ hasPassword, google, sessions }, { error }] = await Promise.all([getSignInDetails(user), searchParams]);
   return (
     <>
-      <PageHead title="Settings" note={<span className="break-words">Your account email is <strong className="text-ink">{user.email}</strong>.</span>} />
+      <PageHead title="Settings" note={hasEmail(user.email) ? <span className="break-words">Your account email is <strong className="text-ink">{user.email}</strong>.</span> : "This account has no email address."} />
       {typeof error === "string" && GOOGLE_ERRORS[error] && <div className="mb-5"><Notice tone="error">{GOOGLE_ERRORS[error]}</Notice></div>}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="grid gap-5">
@@ -35,7 +36,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="grid gap-5">
           <Section title="Google">
-            {google ? (
+            {user.adminUsername ? (
+              <><p>You log in with your admin username, so Google cannot be used.</p>{google && hasPassword && <div className="mt-4"><DisconnectGoogle /></div>}</>
+            ) : google ? (
               <>
                 <p className="mb-4"><Tag tone="good">Connected</Tag> {hasPassword ? "You can log in with Google or with your password." : "Google is how you log in. Add a password before you disconnect it."}</p>
                 {hasPassword && <DisconnectGoogle />}
@@ -55,7 +58,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </ul>
             {sessions.length > 1 && <div className="mt-7"><SignOutOthers /></div>}
           </Section>
-          <Section title="Close your account"><p>To get a copy of your data or have your account deleted, <Link href="/contact" className="prose-link">write to us</Link> from {user.email}. Cancel Premium first if you have it.</p></Section>
+          <Section title="Close your account"><p>To get a copy of your data or have your account deleted, <Link href="/contact" className="prose-link">write to us</Link>{hasEmail(user.email) && ` from ${user.email}`}. Cancel Premium first if you have it.</p></Section>
         </div>
       </div>
     </>

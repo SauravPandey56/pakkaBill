@@ -1,6 +1,7 @@
 import "server-only";
 import { CodeChallengeMethod, OAuth2Client } from "google-auth-library";
 import { createHash } from "node:crypto";
+import type { UserStatus } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { randomToken, safeEqual } from "@/lib/crypto";
 import { db, uniqueViolation } from "@/lib/db";
@@ -62,6 +63,12 @@ export async function finishGoogle(code: string, state: string, attempt: OAuthAt
 /** Google is the authority for gmail.com and for Workspace domains, not for other addresses. */
 const googleOwnsAddress = (profile: GoogleProfile) => profile.email.endsWith("@gmail.com") || Boolean(profile.hostedDomain);
 
+/** An admin with a username logs in with that only, so Google is neither a way in nor something to connect. */
+function assertGoogleAllowed(user: { status: UserStatus; adminUsername: string | null }): void {
+  if (user.status !== "ACTIVE") throw new AppError(403, "SUSPENDED", "This account is suspended. Contact support.");
+  if (user.adminUsername) throw new AppError(403, "GOOGLE_NOT_ALLOWED", "Google cannot be used with that account.");
+}
+
 /**
  * Finds, links or creates the account for a verified Google identity.
  * Accounts are matched on Google's stable subject id. Matching on email happens
@@ -73,11 +80,11 @@ export async function resolveGoogleUser(profile: GoogleProfile, linkTo?: string)
   }
   const identity = { provider: "GOOGLE" as const, providerAccountId: profile.sub };
   const account = await db.account.findUnique({
-    where: { provider_providerAccountId: identity }, include: { user: { select: { id: true, status: true } } },
+    where: { provider_providerAccountId: identity }, include: { user: { select: { status: true, adminUsername: true } } },
   });
   if (account) {
     if (linkTo && account.userId !== linkTo) throw new AppError(409, "GOOGLE_IN_USE", "That Google account is connected to a different user.");
-    if (account.user.status !== "ACTIVE") throw new AppError(403, "SUSPENDED", "This account is suspended. Contact support.");
+    assertGoogleAllowed(account.user);
     return { userId: account.userId, created: false };
   }
 
@@ -92,11 +99,10 @@ export async function resolveGoogleUser(profile: GoogleProfile, linkTo?: string)
   };
 
   try {
-    if (linkTo) return await link(linkTo);
-    const existing = await db.user.findUnique({ where: { email: profile.email }, select: { id: true, status: true } });
+    const existing = await db.user.findUnique({ where: linkTo ? { id: linkTo } : { email: profile.email }, select: { id: true, status: true, adminUsername: true } });
     if (existing) {
-      if (existing.status !== "ACTIVE") throw new AppError(403, "SUSPENDED", "This account is suspended. Contact support.");
-      if (!googleOwnsAddress(profile)) {
+      assertGoogleAllowed(existing);
+      if (!linkTo && !googleOwnsAddress(profile)) {
         throw new AppError(409, "LINK_REQUIRED", "This email already has a password. Log in with it, then connect Google in Settings.");
       }
       return await link(existing.id);

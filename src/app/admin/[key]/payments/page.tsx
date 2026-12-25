@@ -7,6 +7,7 @@ import type { PaymentStatus } from "@/generated/prisma/enums";
 import { formatInstant } from "@/lib/dates";
 import { formatINR } from "@/lib/money";
 import { listPayments } from "@/modules/admin/service";
+import { accountLabel } from "@/modules/auth/admin-username";
 import { adminBase, requirePageAdmin, type AdminParams } from "@/modules/auth/session";
 import { methodLabel, PAYMENT_LABELS, refundNote } from "@/modules/subscription/labels";
 
@@ -30,7 +31,7 @@ export default async function AdminPaymentsPage({ params, searchParams }: { para
                 {payments.map((row) => (
                   <tr key={row.id}>
                     <td className="num whitespace-nowrap max-md:hidden">{formatInstant(row.paidAt ?? row.createdAt)}</td>
-                    <td className="wrap-anywhere">{row.user.email}<span className="num block text-xs text-muted xl:hidden"><span className="md:hidden">{formatInstant(row.paidAt ?? row.createdAt)}, </span>{methodLabel(row.method)}, {row.providerPaymentId}</span></td>
+                    <td className="wrap-anywhere">{accountLabel(row.user)}<span className="num block text-xs text-muted xl:hidden"><span className="md:hidden">{formatInstant(row.paidAt ?? row.createdAt)}, </span>{methodLabel(row.method)}, {row.providerPaymentId}</span></td>
                     <td><Tag tone={PAYMENT_LABELS[row.status][1]}>{PAYMENT_LABELS[row.status][0]}</Tag>{row.errorDescription && <span className="mt-1 block max-w-72 text-sm text-muted">{row.errorDescription}</span>}{refundNote(row) && <span className="num mt-1 block text-sm text-muted">{refundNote(row)}</span>}</td>
                     <td className="max-xl:hidden">{methodLabel(row.method)}</td>
                     <td className="num max-xl:hidden">{row.providerPaymentId}</td>

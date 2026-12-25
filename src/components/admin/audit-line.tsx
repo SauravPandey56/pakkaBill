@@ -13,9 +13,9 @@ export function AuditTag({ action }: { action: string }) {
 }
 
 /** Payments reported by Razorpay and logins that failed have no account behind them. */
-export const actorOf = (log: AuditRow) => log.actor?.email ?? "System or a visitor";
+export const actorOf = (log: AuditRow) => log.actor ?? "System or a visitor";
 /** Whom it was done to, and by whom when that is someone else. */
-const people = (log: AuditRow) => (log.targetEmail && log.targetEmail !== log.actor?.email ? `${log.targetEmail}, by ${log.actor?.email ?? "the server"}` : actorOf(log));
+const people = (log: AuditRow) => (log.target && log.target !== log.actor ? `${log.target}, by ${log.actor ?? "the server"}` : actorOf(log));
 
 /** The latest entries as a short list, for the summary page. */
 export function AuditFeed({ logs, empty }: { logs: AuditRow[]; empty: string }) {

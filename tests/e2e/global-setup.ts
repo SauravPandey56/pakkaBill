@@ -12,9 +12,10 @@ function bootstrapAdmin() {
   const cwd = mkdtempSync(path.join(tmpdir(), "pakka-e2e-"));
   const file = path.join(cwd, ".env");
   try {
-    writeFileSync(file, `ADMIN_BOOTSTRAP_USERNAME="${FIRST_ADMIN.username}"\nADMIN_BOOTSTRAP_PASSWORD="${FIRST_ADMIN.password}"\n`);
+    const settings = `ADMIN_BOOTSTRAP_USERNAME="${FIRST_ADMIN.username}"\nADMIN_BOOTSTRAP_PASSWORD="${FIRST_ADMIN.password}"\n`;
+    writeFileSync(file, settings);
     execFileSync(process.execPath, [path.resolve("scripts/bootstrap-admin.mjs")], { cwd, env: { ...process.env, DATABASE_URL, ADMIN_ROUTE_SECRET }, stdio: "pipe" });
-    if (readFileSync(file, "utf8") !== 'ADMIN_BOOTSTRAP_USERNAME=""\nADMIN_BOOTSTRAP_PASSWORD=""\n') throw new Error("The bootstrap left its credentials in .env.");
+    if (readFileSync(file, "utf8") !== settings) throw new Error("The bootstrap changed .env, which is for the operator to do.");
   } finally {
     rmSync(cwd, { recursive: true });
   }

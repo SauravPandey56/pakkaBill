@@ -68,7 +68,7 @@ export function Analytics() {
 
   if (!GA_ID || choice !== "unset") return null;
   return (
-    <section aria-label="Analytics choice" className="no-print card fixed inset-x-4 bottom-4 z-[500] flex flex-wrap items-center gap-3 p-4 shadow-float sm:left-auto sm:max-w-md">
+    <section id="analytics-choice" aria-label="Analytics choice" className="no-print card fixed inset-x-4 bottom-4 z-[500] flex flex-wrap items-center gap-3 p-4 shadow-float sm:left-auto sm:max-w-md">
       <p className="basis-full text-sm">May we count visits with Google Analytics? Invoice and customer details are never included. <Link href="/privacy" className="prose-link">Privacy policy</Link></p>
       <button type="button" className="btn btn-primary btn-sm" onClick={() => choose("granted")}>Allow</button>
       <button type="button" className="btn btn-quiet btn-sm" onClick={() => choose("denied")}>No thanks</button>

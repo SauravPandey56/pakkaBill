@@ -78,6 +78,9 @@
   ::selection { background: var(--color-canary); color: var(--color-ink); }
   :focus-visible { outline: 2.5px solid var(--color-focus); outline-offset: 2px; }
   .on-ink :focus-visible { outline-color: var(--color-canary); }
+  /* Room for the analytics question at the foot of the screen, so that it never hides the end of a page or the link in focus. */
+  html:has(#analytics-choice) { scroll-padding-bottom: 11rem; }
+  html:has(#analytics-choice) footer { padding-bottom: 11rem; }
   h1, h2, h3 { color: var(--color-ink); overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
   p, li, dd { text-wrap: pretty; }
   a { text-underline-offset: 0.18em; text-decoration-thickness: 1px; }

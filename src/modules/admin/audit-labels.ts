@@ -5,9 +5,10 @@ type Tone = "neutral" | "good" | "warn" | "bad";
 /** Plain words for the actions written to the audit log. An action without a line here is shown by its own name. */
 const LABELS: Record<string, [string, Tone]> = {
   "admin.login": ["Admin logged in", "neutral"],
-  "admin.login_failed": ["Wrong password for an admin", "bad"],
+  "admin.login_failed": ["Failed admin login", "bad"],
   "admin.bootstrap": ["First admin created", "warn"],
   "admin.role.grant_from_server": ["Admin access given from the server", "warn"],
+  "admin.username.set_from_server": ["Admin username set from the server", "warn"],
   "admin.password.reset_from_server": ["Admin password reset from the server", "warn"],
   "admin.user.suspend": ["Account suspended", "warn"],
   "admin.user.reactivate": ["Account reactivated", "neutral"],
@@ -42,7 +43,7 @@ export const auditLabel = (action: string): [string, Tone] => LABELS[action] ?? 
 export const AUDIT_GROUPS = { admin: "Admin actions", security: "Security", billing: "Billing", invoices: "Invoices" } as const;
 export type AuditGroup = keyof typeof AUDIT_GROUPS;
 
-const SECURITY = ["admin.login", "admin.login_failed", "admin.bootstrap", "admin.role.grant_from_server", "admin.password.reset_from_server", "payment.bad_signature", "payment.amount_mismatch"];
+const SECURITY = ["admin.login", "admin.login_failed", "admin.bootstrap", "admin.role.grant_from_server", "admin.username.set_from_server", "admin.password.reset_from_server", "payment.bad_signature", "payment.amount_mismatch"];
 const startsWith = (...prefixes: string[]): Prisma.AuditLogWhereInput => ({ OR: prefixes.map((prefix) => ({ action: { startsWith: prefix } })) });
 
 export const auditWhere = (group: AuditGroup): Prisma.AuditLogWhereInput => ({

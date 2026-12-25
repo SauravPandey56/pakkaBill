@@ -1,4 +1,4 @@
-// The app's own password hashing, for scripts that run outside Next.js.
+// The app's own password hashing and username rule, for scripts that run outside Next.js.
 import module from "node:module";
 
 if (!module.registerHooks || !process.features.typescript) {
@@ -14,3 +14,4 @@ module.registerHooks({
   },
 });
 export const { hashPassword } = await import("../src/modules/auth/password.ts");
+export const { adminUsername, placeholderEmail } = await import("../src/modules/auth/admin-username.ts");

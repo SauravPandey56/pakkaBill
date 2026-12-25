@@ -14,6 +14,7 @@ import { formatINR } from "@/lib/money";
 import { changePercent, readRange } from "@/lib/ranges";
 import { getAdminInsights } from "@/modules/admin/insights";
 import { getAdminStats, listAuditLogs, listPayments } from "@/modules/admin/service";
+import { accountLabel } from "@/modules/auth/admin-username";
 import { adminBase, requirePageAdmin, type AdminParams } from "@/modules/auth/session";
 import { PAYMENT_LABELS } from "@/modules/subscription/labels";
 
@@ -72,7 +73,7 @@ export default async function AdminPage({ params, searchParams }: { params: Admi
             <ol className="grid grid-cols-[minmax(0,1fr)] divide-y divide-rule">
               {recent.payments.slice(0, 5).map((row) => (
                 <li key={row.id} className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                  <span className="min-w-0"><span className="block truncate text-sm font-semibold text-ink">{row.user.email}</span><span className="num text-sm text-muted">{formatInstant(row.paidAt ?? row.createdAt)}</span></span>
+                  <span className="min-w-0"><span className="block truncate text-sm font-semibold text-ink">{accountLabel(row.user)}</span><span className="num text-sm text-muted">{formatInstant(row.paidAt ?? row.createdAt)}</span></span>
                   <span className="text-right"><span className="num block font-semibold text-ink">{row.currency === "INR" ? formatINR(BigInt(row.amountPaise)) : row.currency}</span><Tag tone={PAYMENT_LABELS[row.status][1]}>{PAYMENT_LABELS[row.status][0]}</Tag></span>
                 </li>
               ))}

@@ -1,5 +1,5 @@
-import { execFile, spawn, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFile, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { POST as adminSync } from "@/app/api/admin/subscriptions/[id]/sync/route
 import { PATCH as adminUser } from "@/app/api/admin/users/[id]/route";
 import { PATCH as updateAccount } from "@/app/api/account/route";
 import nextConfig from "../../next.config";
+import { POST as adminLogin } from "@/app/api/auth/admin/route";
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as beginRegister } from "@/app/api/auth/register/route";
 import { POST as verify } from "@/app/api/auth/verify/route";
@@ -14,9 +15,10 @@ import { PUT as saveBusiness } from "@/app/api/business/route";
 import { GET as list } from "@/app/api/invoices/route";
 import { db } from "@/lib/db";
 import { resetEnvCache } from "@/lib/env";
-import { adminBase, requirePageAdmin } from "@/modules/auth/session";
+import { adminBase, requireAdminLogin, requirePageAdmin } from "@/modules/auth/session";
 import { PASSWORD, latestCode, register, TestClient } from "../setup/client";
 import { makePremium, makeUser } from "../setup/fixtures";
+import { runInTerminal } from "../setup/terminal";
 
 /** The cookies a page would see. API routes read theirs from the request instead. */
 const page = vi.hoisted(() => ({ cookies: new Map<string, string>() }));
@@ -26,6 +28,8 @@ const ROUTE_SECRET = process.env.ADMIN_ROUTE_SECRET!;
 const role = async (email: string) => (await db.user.findUniqueOrThrow({ where: { email } })).role;
 const files = (folder: string, name: string) =>
   readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) => path.basename(file) === name).map((file) => path.join(folder, file));
+
+const logInAsAdmin = (username: string, password: string, client = new TestClient()) => client.call(adminLogin, { body: { key: ROUTE_SECRET, username, password } });
 
 /** Runs the real script the way an operator does, against this worker's database. */
 function grant(...args: string[]) {
@@ -41,6 +45,13 @@ describe("every admin file is guarded", () => {
     for (const file of pages) expect(file).toContain(path.join("src/app/admin/[key]"));
     expect(pages.length).toBeGreaterThanOrEqual(5);
     for (const file of [...pages, "src/app/admin/[key]/layout.tsx"]) expect(readFileSync(file, "utf8"), file).toMatch(/await requirePageAdmin\(params\)/);
+  });
+  it("the only page outside that guard is the login page, which checks the address and shows no data", () => {
+    const others = files("src/app", "page.tsx").filter((file) => file.includes("[key]") && !file.startsWith(path.join("src/app/admin")));
+    expect(others).toEqual([path.join("src/app/(auth)/admin/[key]/login/page.tsx")]);
+    const code = readFileSync(others[0]!, "utf8");
+    expect(code).toMatch(/await requireAdminLogin\(params\);/);
+    expect(code).not.toMatch(/@\/lib\/db|@\/modules\/admin/);
   });
   it("each API handler goes through the admin wrapper", () => {
     const routes = files("src/app/api/admin", "route.ts");
@@ -60,14 +71,29 @@ describe("the admin address", () => {
 
   it("opens only for an admin at the exact address", async () => {
     const client = await register("a@pakka.test");
-    // A visitor goes to log in. The secret stays out of that address, and a wrong address says nothing.
-    expect(await open(ROUTE_SECRET), "visitor").toBe("NEXT_REDIRECT;replace;/login?next=%2Fadmin;307;");
+    // A visitor goes to log in, at an address they already have. A wrong address says nothing.
+    expect(await open(ROUTE_SECRET), "visitor").toBe(`NEXT_REDIRECT;replace;/admin/${ROUTE_SECRET}/login;307;`);
     expect(await open(`${ROUTE_SECRET.slice(0, -1)}x`), "visitor, wrong address").toBe(NOT_FOUND);
     page.cookies = client.cookies;
     expect(await open(ROUTE_SECRET), "ordinary user").toBe(NOT_FOUND);
     await db.user.updateMany({ data: { role: "ADMIN" } });
     expect(await open(ROUTE_SECRET)).toBe("a@pakka.test");
     for (const key of ["", "admin", "users", "undefined", ROUTE_SECRET.toUpperCase(), ROUTE_SECRET.slice(0, -1), `${ROUTE_SECRET}x`]) expect(await open(key), key).toBe(NOT_FOUND);
+  });
+  it("shows its login page to visitors, sends an admin on, and is a 404 for everyone else", async () => {
+    const openLogin = (key: string) => requireAdminLogin(Promise.resolve({ key })).then(() => "form", (error: { digest?: string }) => error.digest);
+    const client = await register("a@pakka.test");
+    expect(await openLogin(ROUTE_SECRET), "visitor").toBe("form");
+    for (const key of ["", "admin", `${ROUTE_SECRET}x`]) expect(await openLogin(key), key).toBe(NOT_FOUND);
+    page.cookies = client.cookies;
+    expect(await openLogin(ROUTE_SECRET), "ordinary user").toBe(NOT_FOUND);
+    await db.user.updateMany({ data: { role: "ADMIN" } });
+    expect(await openLogin(ROUTE_SECRET), "admin").toBe(`NEXT_REDIRECT;replace;/admin/${ROUTE_SECRET};307;`);
+    vi.stubEnv("ADMIN_ROUTE_SECRET", "");
+    resetEnvCache();
+    page.cookies = new Map();
+    for (const key of ["", ROUTE_SECRET]) expect(await openLogin(key), "switched off").toBe(NOT_FOUND);
+    expect((await logInAsAdmin("anyone", PASSWORD)).status).toBe(404);
   });
   it.each(["", undefined])("is off for everyone while the secret is %j", async (value) => {
     page.cookies = (await register("a@pakka.test")).cookies;
@@ -146,7 +172,7 @@ describe("admin sign-in", () => {
 });
 
 describe("the admin API", () => {
-  const actions = [{ action: "set_role", role: "ADMIN" }, { action: "suspend" }, { action: "reactivate" }, { action: "sign_out" }];
+  const actions = [{ action: "set_role", role: "ADMIN", username: "mallory.desk" }, { action: "suspend" }, { action: "reactivate" }, { action: "sign_out" }];
 
   it("refuses visitors, made-up sessions and ordinary or paying users, and changes nothing", async () => {
     const target = await makeUser("target@pakka.test");
@@ -167,7 +193,7 @@ describe("the admin API", () => {
   it("refuses a user who names their own account", async () => {
     const user = await register("user@pakka.test");
     const { id } = await db.user.findUniqueOrThrow({ where: { email: "user@pakka.test" } });
-    expect((await user.call(adminUser, { method: "PATCH", params: { id }, body: { action: "set_role", role: "ADMIN" } })).status).toBe(403);
+    expect((await user.call(adminUser, { method: "PATCH", params: { id }, body: { action: "set_role", role: "ADMIN", username: "mallory.desk" } })).status).toBe(403);
     expect(await role("user@pakka.test")).toBe("USER");
   });
 
@@ -205,7 +231,7 @@ describe("the admin API", () => {
 });
 
 describe("a role sent by a user is ignored", () => {
-  const claim = { role: "ADMIN", isAdmin: true, user: { role: "ADMIN" }, status: "ACTIVE" };
+  const claim = { role: "ADMIN", adminUsername: "mallory.desk", username: "mallory.desk", isAdmin: true, user: { role: "ADMIN" }, status: "ACTIVE" };
 
   it("when signing up", async () => {
     const client = new TestClient();
@@ -225,27 +251,37 @@ describe("npm run admin:grant", () => {
   it("makes a verified account an admin, ends its sessions and records it", async () => {
     const client = await register("owner@pakka.test");
     const other = await register("other@pakka.test");
-    expect(grant(" Owner@Pakka.test ")).toMatchObject({ status: 0, output: expect.stringContaining("is now an admin") });
+    expect(grant(" Owner@Pakka.test ", " Owner.Desk ")).toMatchObject({ status: 0, output: expect.stringContaining("is now an admin") });
     expect(await role("owner@pakka.test")).toBe("ADMIN");
+    expect((await logInAsAdmin("owner.desk", PASSWORD)).status).toBe(200);
+    expect((await new TestClient().call(login, { body: { email: "owner@pakka.test", password: PASSWORD } })).status).toBe(401);
     expect(await role("other@pakka.test")).toBe("USER");
     // The session from before the grant is not an admin session. It is no session at all.
     expect((await client.call(list)).status).toBe(401);
     expect((await other.call(list)).status).toBe(200);
     const { id } = await db.user.findUniqueOrThrow({ where: { email: "owner@pakka.test" } });
-    expect(await db.auditLog.findMany()).toEqual([expect.objectContaining({ action: "admin.role.grant_from_server", targetId: id, actorId: null, metadata: { before: { role: "USER" }, role: "ADMIN" } })]);
+    expect(await db.auditLog.findMany({ where: { actorId: null, action: { not: "admin.login_failed" } } })).toEqual([expect.objectContaining({ action: "admin.role.grant_from_server", targetId: id, metadata: { before: { role: "USER" }, role: "ADMIN" } })]);
   });
   it("does nothing the second time", async () => {
     await register("owner@pakka.test");
-    grant("owner@pakka.test");
-    expect(grant("owner@pakka.test")).toMatchObject({ status: 0, output: expect.stringContaining("already an admin") });
+    grant("owner@pakka.test", "owner.desk");
+    expect(grant("owner@pakka.test", "another.name")).toMatchObject({ status: 0, output: expect.stringContaining("already an admin") });
+    expect(await db.user.findMany({ select: { adminUsername: true } })).toEqual([{ adminUsername: "owner.desk" }]);
     expect(await db.auditLog.count()).toBe(1);
+  });
+  it("says when the new admin has no password, and refuses a username that is taken", async () => {
+    await makeUser("first@pakka.test");
+    await makeUser("second@pakka.test");
+    expect(grant("first@pakka.test", "owner.desk").output).toContain("They have no password yet, run npm run admin:password");
+    expect(grant("second@pakka.test", "owner.desk")).toMatchObject({ status: 1, output: expect.stringContaining("Another admin has that username") });
+    expect(await role("second@pakka.test")).toBe("USER");
   });
   it("refuses addresses that never finished signing up, suspended accounts and bad input", async () => {
     await new TestClient().call(beginRegister, { body: { name: "Half", email: "half@pakka.test", password: PASSWORD } });
     await db.user.update({ where: { id: (await makeUser("gone@pakka.test")).id }, data: { status: "SUSPENDED" } });
     for (const [args, message] of [
-      [["half@pakka.test"], "No account found"], [["gone@pakka.test"], "is suspended"], [[], "Usage"],
-      [["a@pakka.test", "b@pakka.test"], "Usage"], [["' OR '1'='1"], "No account found"],
+      [["half@pakka.test", "half.desk"], "No account found"], [["gone@pakka.test", "gone.desk"], "is suspended"], [[], "Usage"], [["half@pakka.test"], "Usage"],
+      [["a@pakka.test", "b.desk", "c.desk"], "Usage"], [["a@pakka.test", "b@pakka.test"], "Use 4 to 32"], [["' OR '1'='1", "some.desk"], "No account found"],
     ] as const) expect(grant(...args)).toMatchObject({ status: 1, output: expect.stringContaining(message) });
     expect(await db.user.count({ where: { role: "ADMIN" } })).toBe(0);
     expect(await db.auditLog.count()).toBe(0);
@@ -255,7 +291,7 @@ describe("npm run admin:grant", () => {
     const good = process.env.DATABASE_URL;
     try {
       process.env.DATABASE_URL = good!.replace(password, "wrong-password-7731");
-      const { status, output } = grant("owner@pakka.test");
+      const { status, output } = grant("owner@pakka.test", "owner.desk");
       expect(status).toBe(1);
       for (const secret of [password, "wrong-password-7731", hostname]) expect(output).not.toContain(secret);
     } finally { process.env.DATABASE_URL = good; }
@@ -263,7 +299,7 @@ describe("npm run admin:grant", () => {
 });
 
 describe("npm run admin:bootstrap", () => {
-  const USERNAME = "first.admin@pakka.test";
+  const USERNAME = "first.admin";
   const SECRET = "pass phrase for bootstrap 1";
   let folder = "";
   beforeEach(() => { folder = mkdtempSync(path.join(tmpdir(), "pakka-bootstrap-")); });
@@ -280,26 +316,26 @@ describe("npm run admin:bootstrap", () => {
     });
   }
   const admins = () => db.user.count({ where: { role: "ADMIN" } });
-  const logIn = (email: string, password: string) => new TestClient().call(login, { body: { email, password } });
 
-  it("makes an admin who can log in, keeps only a hash and blanks the two values", async () => {
+  it("makes an admin who can log in with the username only, keeps only a hash and leaves .env as it was", async () => {
     const { status, output } = await bootstrap();
-    expect([status, output]).toEqual([0, "The first admin account is ready.\nBoth bootstrap values are now blank in .env.\nLog in at /login, then choose Admin in the menu.\n"]);
-    expect(envFile()).toBe(lines('""', '""'));
+    expect([status, output]).toEqual([0, "The first admin account is ready.\nLog in at your admin address with the username and password.\nAfter that first login, delete ADMIN_BOOTSTRAP_USERNAME and ADMIN_BOOTSTRAP_PASSWORD from .env. They do nothing now, and this command left them there.\n"]);
+    expect(envFile()).toBe(lines(USERNAME, `"${SECRET}"`));
 
-    const user = await db.user.findUniqueOrThrow({ where: { email: USERNAME } });
-    expect(user).toMatchObject({ role: "ADMIN", status: "ACTIVE", passwordHash: expect.stringMatching(/^scrypt\$15\$8\$3\$/) });
+    const user = await db.user.findUniqueOrThrow({ where: { adminUsername: USERNAME } });
+    expect(user).toMatchObject({ email: `${user.id}@admin.invalid`, role: "ADMIN", status: "ACTIVE", passwordHash: expect.stringMatching(/^scrypt\$15\$8\$3\$/) });
     expect(Math.abs(user.createdAt.getTime() - Date.now())).toBeLessThan(60_000);
     expect(await db.auditLog.findMany()).toEqual([expect.objectContaining({ action: "admin.bootstrap", targetId: user.id, metadata: null })]);
     expect(JSON.stringify([user, await db.auditLog.findMany()])).not.toContain(SECRET);
     for (const secret of [USERNAME, SECRET, ROUTE_SECRET, new URL(process.env.DATABASE_URL!).password]) expect(output).not.toContain(secret);
 
-    expect((await logIn(USERNAME, SECRET)).status).toBe(200);
-    expect((await logIn(USERNAME, `${SECRET}x`)).status).toBe(401);
+    expect((await logInAsAdmin(USERNAME, SECRET)).status).toBe(200);
+    expect((await logInAsAdmin(USERNAME, `${SECRET}x`)).status).toBe(401);
+    expect((await new TestClient().call(login, { body: { email: user.email, password: SECRET } })).status).toBe(401);
   });
   it("works once, even after that admin is gone", async () => {
     await bootstrap();
-    const second = lines("second@pakka.test", '"another pass phrase 2"');
+    const second = lines("second.admin", '"another pass phrase 2"');
     expect(await bootstrap(second)).toMatchObject({ status: 1, output: expect.stringContaining("already made") });
     await db.user.deleteMany();
     expect(await bootstrap(second)).toMatchObject({ status: 1, output: expect.stringContaining("already made") });
@@ -312,42 +348,38 @@ describe("npm run admin:bootstrap", () => {
     expect(await db.auditLog.count()).toBe(0);
   });
   it("does not promote an account that exists, or change its password", async () => {
-    await register(USERNAME);
-    expect(await bootstrap()).toMatchObject({ status: 1, output: expect.stringContaining("already has an account") });
-    expect(await admins()).toBe(0);
-    expect((await logIn(USERNAME, PASSWORD)).status).toBe(200);
+    await register("owner@pakka.test");
+    const before = await db.user.findUniqueOrThrow({ where: { email: "owner@pakka.test" } });
+    expect(await bootstrap()).toMatchObject({ status: 0 });
+    expect(await admins()).toBe(1);
+    expect(await db.user.findUniqueOrThrow({ where: { email: "owner@pakka.test" } })).toEqual(before);
   });
   it("makes one admin when two runs race", async () => {
     writeFileSync(path.join(folder, ".env"), "");
-    const runs = await Promise.all(["one", "two", "three"].map((name) => bootstrap(null, { ADMIN_BOOTSTRAP_USERNAME: `${name}@pakka.test`, ADMIN_BOOTSTRAP_PASSWORD: SECRET })));
+    const runs = await Promise.all(["one", "two", "three"].map((name) => bootstrap(null, { ADMIN_BOOTSTRAP_USERNAME: `admin.${name}`, ADMIN_BOOTSTRAP_PASSWORD: SECRET })));
     expect(runs.map((run) => run.status).sort()).toEqual([0, 1, 1]);
     expect(await admins()).toBe(1);
   });
   it.each([
-    ["blank values", '""', '""', "Set ADMIN_BOOTSTRAP_USERNAME and ADMIN_BOOTSTRAP_PASSWORD"], ["a username that is not an address", "owner", `"${SECRET}"`, "must be an email address"],
-    ["a short password", USERNAME, "thirteen-char", "at least 14 characters"],
+    ["blank values", '""', '""', "Set ADMIN_BOOTSTRAP_USERNAME and ADMIN_BOOTSTRAP_PASSWORD"], ["an email address as the username", "owner@pakka.test", `"${SECRET}"`, "ADMIN_BOOTSTRAP_USERNAME: Use 4 to 32 letters"],
+    ["a short password", USERNAME, "thirteen-char", "ADMIN_BOOTSTRAP_PASSWORD: Use at least 14 characters"],
   ])("refuses %s and leaves .env alone", async (_, username, password, message) => {
     const file = lines(username, password);
     expect(await bootstrap(file)).toMatchObject({ status: 1, output: expect.stringContaining(message) });
     expect(envFile()).toBe(file);
     expect(await db.user.count()).toBe(0);
   });
-  it("says what to delete by hand when it cannot blank the values itself", async () => {
+  it("names the host's settings when the values came from there", async () => {
     const byHost = await bootstrap("OTHER=1\n", { ADMIN_BOOTSTRAP_USERNAME: USERNAME, ADMIN_BOOTSTRAP_PASSWORD: SECRET });
-    expect(byHost).toMatchObject({ status: 0, output: expect.stringContaining("yourself from your host's settings") });
-    await db.user.deleteMany();
-    await db.auditLog.deleteMany();
-    writeFileSync(path.join(folder, ".env"), lines(USERNAME, `'${SECRET}'`));
-    chmodSync(path.join(folder, ".env"), 0o444);
-    expect(await bootstrap(null)).toMatchObject({ status: 0, output: expect.stringContaining("yourself from .env") });
-    chmodSync(path.join(folder, ".env"), 0o666);
+    expect(byHost).toMatchObject({ status: 0, output: expect.stringContaining("from your host's settings") });
+    expect(envFile()).toBe("OTHER=1\n");
   });
   it.each([
     ["with every symbol, in single quotes", "'Aa1!@$%^&*()-_=+[]{};:,.<>/?|~ \u00e9\u20b9#\\\"`'", "Aa1!@$%^&*()-_=+[]{};:,.<>/?|~ \u00e9\u20b9#\\\"`"],
     ["without quotes", "abcdefgh$1234567  ", "abcdefgh$1234567"],
   ])("saves a password %s exactly as written", async (_, written, meant) => {
     expect(await bootstrap(lines(USERNAME, written))).toMatchObject({ status: 0 });
-    expect((await logIn(USERNAME, meant)).status).toBe(200);
+    expect((await logInAsAdmin(USERNAME, meant)).status).toBe(200);
   });
   // .env reads each of these as a different password. Saving that one would lock the admin out.
   it.each([
@@ -374,20 +406,7 @@ describe("npm run admin:password", () => {
   const NEW = "a new # 'pass' \"phrase\" \\n \u00e9";
   const logIn = (password: string, client = new TestClient()) => client.call(login, { body: { email: EMAIL, password } });
 
-  /** Runs the real command as in a terminal, and types each answer when its question appears. "\u0003" is Ctrl+C. */
-  function reset(answers: string[], { args = [] as string[], tty = true } = {}) {
-    const asTerminal = "data:text/javascript,process.stdin.isTTY=true;process.stdin.setRawMode=()=>process.stdin";
-    const child = spawn(process.execPath, [...(tty ? ["--import", asTerminal] : []), "scripts/admin-password.mjs", ...args], { env: { ...process.env } });
-    let output = "";
-    let asked = 0;
-    const read = (chunk: Buffer) => {
-      output += chunk.toString();
-      if ((output.match(/(address|as you type\)|again): /g) ?? []).length > asked && asked < answers.length) child.stdin.write(answers[asked++]! + (answers[asked - 1] === "\u0003" ? "" : "\r"));
-    };
-    child.stdout.on("data", read);
-    child.stderr.on("data", read);
-    return new Promise<{ status: number | null; output: string }>((resolve) => child.on("close", (status) => resolve({ status, output })));
-  }
+  const reset = (answers: string[], options = {}) => runInTerminal("scripts/admin-password.mjs", answers, options);
   async function makeAdmin() {
     await register(EMAIL);
     return db.user.update({ where: { email: EMAIL }, data: { role: "ADMIN" } });
@@ -414,6 +433,14 @@ describe("npm run admin:password", () => {
     expect((await client.call(list)).status).toBe(401);
     expect((await logIn(NEW)).status).toBe(200);
     expect((await logIn(PASSWORD)).status).toBe(401);
+  });
+  it("finds an admin by username too, and keeps the username", async () => {
+    await makeAdmin();
+    await db.user.updateMany({ data: { adminUsername: "asha.desk" } });
+    expect(await reset([" Asha.Desk ", NEW, NEW])).toMatchObject({ status: 0, output: expect.stringContaining("at your admin address with the username") });
+    expect((await logInAsAdmin("asha.desk", NEW)).status).toBe(200);
+    expect((await logInAsAdmin("asha.desk", PASSWORD)).status).toBe(401);
+    expect((await logIn(NEW)).status).toBe(401);
   });
   it.each([
     ["two different passwords", [EMAIL, NEW, `${NEW}x`], "are different"], ["a short password", [EMAIL, "thirteen char"], "not 14 to 128"], ["a long password", [EMAIL, "x".repeat(129)], "not 14 to 128"],

@@ -16,6 +16,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "admin:bootstrap": "node scripts/bootstrap-admin.mjs",
+    "admin:username": "node scripts/admin-username.mjs",
     "admin:password": "node scripts/admin-password.mjs",
     "admin:grant": "node scripts/grant-admin.mjs",
     "postinstall": "prisma generate",

@@ -58,9 +58,13 @@ export async function resendCode(flowToken: string | undefined, purpose: Challen
   else if (code) sendInBackground(resetCodeMail(email, code));
 }
 
-/** `device` comes from knownDevice(): a browser that has logged in to this address before is limited on its own. */
-export async function login(email: string, password: string, ip: string, device?: string): Promise<SignIn> {
-  const emailKey = sha256(email);
+/**
+ * `device` comes from knownDevice(): a browser that has logged in to this address before is limited on its own.
+ * Usernames and emails share these limits and can never be the same text, because a username has no @.
+ */
+async function checkLogin(identity: { email: string } | { adminUsername: string }, password: string, ip: string, device?: string): Promise<SignIn> {
+  const byEmail = "email" in identity;
+  const emailKey = sha256(byEmail ? identity.email : identity.adminUsername);
   // An office or a mobile network shares one address, so a browser we know is not held to what others there do.
   if (device) await rateLimit(`login-device:${device}`, 8, 900);
   else {
@@ -68,37 +72,45 @@ export async function login(email: string, password: string, ip: string, device?
     await rateLimit(`login-pair:${emailKey}:${ip}`, 8, 900);
     await rateLimit(`login-email:${emailKey}`, 30, 3600);
   }
-  const user = await db.user.findUnique({ where: { email }, select: { id: true, passwordHash: true, status: true, role: true } });
-  // verifyPassword does the same work when the account or its password is missing.
-  if (!(await verifyPassword(password, user?.passwordHash)) || !user?.passwordHash) {
+  const user = await db.user.findUnique({ where: identity, select: { id: true, email: true, adminUsername: true, passwordHash: true, status: true, role: true } });
+  // verifyPassword does the same work when the account or its password is missing. An admin with a
+  // username is refused by email even with the right password, in the same words as a wrong one.
+  if (!(await verifyPassword(password, user?.passwordHash)) || !user?.passwordHash || (byEmail && user.adminUsername)) {
     // Not awaited, so the reply takes as long as for any other account.
     if (user?.role === "ADMIN") void audit(db, { action: "admin.login_failed", targetType: "User", targetId: user.id }).catch(() => {});
-    throw new AppError(401, "BAD_CREDENTIALS", "The email or password is not right.");
+    throw new AppError(401, "BAD_CREDENTIALS", `The ${byEmail ? "email" : "username"} or password is not right.`);
   }
   if (user.status !== "ACTIVE") throw suspended();
   // An ordinary account that was made an admin may still have a shorter password.
   if (tooShort(user.role, password)) {
-    throw new AppError(403, "WEAK_ADMIN_PASSWORD", `This account is an admin now, so its password needs at least ${ADMIN_PASSWORD_LENGTH} characters. Choose "Forgot your password?" to set a longer one.`);
+    throw new AppError(403, "WEAK_ADMIN_PASSWORD", `This account is an admin now, so its password needs at least ${ADMIN_PASSWORD_LENGTH} characters. ${byEmail ? 'Choose "Forgot your password?" to set a longer one.' : "Set a longer one on the server with: npm run admin:password"}`);
   }
-  return { userId: user.id, email, passwordHash: user.passwordHash };
+  return { userId: user.id, email: user.email, passwordHash: user.passwordHash, adminUsername: user.adminUsername ?? undefined };
 }
 
+/** For customers, and for an admin who has no username yet. */
+export const login = (email: string, password: string, ip: string, device?: string) => checkLogin({ email }, password, ip, device);
+export const loginAdmin = (username: string, password: string, ip: string, device?: string) => checkLogin({ adminUsername: username }, password, ip, device);
+
+/** An admin with a username gets no code, and the same reply as an unknown address: "npm run admin:password" is their way back in. */
 export async function beginPasswordReset(email: string, device?: string): Promise<string> {
-  const user = await db.user.findUnique({ where: { email }, select: { status: true } });
-  const { flowToken, code } = await startChallenge({ purpose: "RESET_PASSWORD", email, device, issue: user?.status === "ACTIVE" });
+  const user = await db.user.findUnique({ where: { email }, select: { status: true, adminUsername: true } });
+  const { flowToken, code } = await startChallenge({ purpose: "RESET_PASSWORD", email, device, issue: user?.status === "ACTIVE" && !user.adminUsername });
   if (code) sendInBackground(resetCodeMail(email, code));
   return flowToken;
 }
 
 export async function completePasswordReset(flowToken: string | undefined, code: string, password: string): Promise<SignIn> {
   const { email } = await verifyChallenge(flowToken, "RESET_PASSWORD", code, async (owner) => {
-    const user = await db.user.findUnique({ where: { email: owner }, select: { role: true, status: true } });
+    const user = await db.user.findUnique({ where: { email: owner }, select: { role: true, status: true, adminUsername: true } });
     if (user?.status !== "ACTIVE") throw suspended();
+    // The code was sent before the account got its username.
+    if (user.adminUsername) throw new AppError(403, "ADMIN_USERNAME", "This password can only be changed on the server.");
     assertLongEnough(user.role, password, "password");
   });
   const passwordHash = await hashPassword(password);
   const userId = await db.$transaction(async (tx) => {
-    const [user] = await tx.user.updateManyAndReturn({ where: { email, status: "ACTIVE" }, data: { passwordHash }, select: { id: true } });
+    const [user] = await tx.user.updateManyAndReturn({ where: { email, status: "ACTIVE", adminUsername: null }, data: { passwordHash }, select: { id: true } });
     if (!user) throw suspended();
     await tx.session.deleteMany({ where: { userId: user.id } });
     await audit(tx, { actorId: user.id, action: "account.password_reset", targetType: "User", targetId: user.id });

@@ -36,13 +36,13 @@ export default async function AdminUsersPage({ params, searchParams }: { params:
               <tbody>
                 {users.map((user) => (
                   <tr key={user.id}>
-                    <td className="wrap-anywhere"><span className="block font-semibold text-ink">{user.name}</span>{user.email}<span className="num block text-xs text-muted xl:hidden"><span className="md:hidden">{user.invoices} {user.invoices === 1 ? "invoice" : "invoices"}. </span>Joined {formatInstant(user.createdAt)}. {user.lastLoginAt ? `Last login ${formatInstant(user.lastLoginAt)}` : "Never logged in"}</span></td>
+                    <td className="wrap-anywhere"><span className="block font-semibold text-ink">{user.name}</span>{user.label}<span className="num block text-xs text-muted xl:hidden"><span className="md:hidden">{user.invoices} {user.invoices === 1 ? "invoice" : "invoices"}. </span>Joined {formatInstant(user.createdAt)}. {user.lastLoginAt ? `Last login ${formatInstant(user.lastLoginAt)}` : "Never logged in"}</span></td>
                     <td><Tag tone={user.premium ? "good" : "neutral"}>{user.premium ? "Premium" : "Free"}</Tag><span className="mt-1.5 block md:hidden">{account(user)}</span></td>
                     <td className="max-md:hidden">{account(user)}</td>
                     <td className="num whitespace-nowrap max-xl:hidden">{formatInstant(user.createdAt)}</td>
                     <td className="num whitespace-nowrap max-xl:hidden">{user.lastLoginAt ? formatInstant(user.lastLoginAt) : "Never"}</td>
                     <td className="num text-right max-md:hidden">{user.invoices}</td>
-                    <td className="py-1.5!">{user.id === admin.id ? <p className="py-2 text-right text-sm text-muted">You</p> : <UserActions id={user.id} name={user.name} email={user.email} role={user.role} status={user.status} />}</td>
+                    <td className="py-1.5!">{user.id === admin.id ? <p className="py-2 text-right text-sm text-muted">You</p> : <UserActions id={user.id} name={user.name} label={user.label} role={user.role} status={user.status} />}</td>
                   </tr>
                 ))}
               </tbody>

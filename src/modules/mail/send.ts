@@ -8,6 +8,7 @@ import { formatInstant } from "@/lib/dates";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { formatINR } from "@/lib/money";
+import { hasEmail } from "@/modules/auth/admin-username";
 
 interface Mail { to: string; subject: string; text: string; html: string; replyTo?: string }
 
@@ -28,6 +29,7 @@ function smtp(): Transporter {
 }
 
 export async function sendMail(mail: Mail): Promise<void> {
+  if (!hasEmail(mail.to)) return;
   const message = { from: env().MAIL_FROM, ...mail };
   try {
     if (env().MAIL_TRANSPORT === "file") {
