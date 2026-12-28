@@ -89,5 +89,5 @@ export function printPdf(path: string) {
       open(path, "_blank", "noopener"); // The browser would not let the frame print.
     }
   };
-  document.body.append(frame);
+  document.body.appendChild(frame);
 }

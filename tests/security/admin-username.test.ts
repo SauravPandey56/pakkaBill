@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as changePassword } from "@/app/api/account/password/route";
 import { PATCH as adminUser } from "@/app/api/admin/users/[id]/route";
 import { POST as adminLogin } from "@/app/api/auth/admin/route";
@@ -10,7 +10,9 @@ import { POST as login } from "@/app/api/auth/login/route";
 import { POST as resend } from "@/app/api/auth/resend/route";
 import { POST as reset } from "@/app/api/auth/reset/route";
 import { GET as list } from "@/app/api/invoices/route";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
+let db: Awaited<ReturnType<typeof getDb>>;
+beforeAll(async () => { db = await getDb(); });
 import { listAuditLogs, listUsers } from "@/modules/admin/service";
 import { placeholderEmail } from "@/modules/auth/admin-username";
 import { createSession } from "@/modules/auth/session";

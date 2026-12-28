@@ -25,12 +25,14 @@ export const invoiceBody = (overrides: Record<string, unknown> = {}) => ({
 export const invoiceInput = (overrides: Record<string, unknown> = {}): InvoiceInput => invoiceSchema.parse(invoiceBody(overrides));
 
 export async function makeUser(email = `user-${crypto.randomUUID()}@pakka.test`, role: "USER" | "ADMIN" = "USER") {
-  const { db } = await import("@/lib/db");
+  const { getDb } = await import("@/lib/db");
+  const db = await getDb();
   return db.user.create({ data: { email, name: "Test User", role, emailVerifiedAt: new Date() } });
 }
 
 export async function makePremium(userId: string, end = new Date(Date.now() + 20 * 86_400_000), extra: Record<string, unknown> = {}) {
-  const { db } = await import("@/lib/db");
+  const { getDb } = await import("@/lib/db");
+  const db = await getDb();
   return db.subscription.create({
     data: { userId, providerSubscriptionId: `sub_${crypto.randomUUID().replaceAll("-", "")}`, providerPlanId: "plan_premium", status: "ACTIVE", amountPaise: 24900, currentPeriodEnd: end, ...extra },
   });

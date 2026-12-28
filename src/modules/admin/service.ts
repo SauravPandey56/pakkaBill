@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { PaymentStatus, Prisma, SubscriptionStatus, UserRole, UserStatus } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
-import { db, uniqueViolation } from "@/lib/db";
+import { getDb, uniqueViolation } from "@/lib/db";
 import { AppError, notFound } from "@/lib/errors";
 import { pageOf, searchOf } from "@/lib/paging";
 import { accountLabel, adminUsername } from "@/modules/auth/admin-username";
@@ -22,6 +22,7 @@ export const premiumNow = (now = new Date()): Prisma.SubscriptionWhereInput => (
 });
 
 export async function getAdminStats() {
+  const db = await getDb();
   const since = new Date(Date.now() - 30 * 86_400_000);
   const [users, premium, renewing, ending, captured, failed, invoices] = await Promise.all([
     db.user.count(),
@@ -43,6 +44,7 @@ export async function getAdminStats() {
 const paged = (total: number, page: number) => ({ total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) });
 
 export async function listUsers(filters: { search?: string; plan?: "free" | "premium"; page?: number }) {
+  const db = await getDb();
   const page = pageOf(filters.page);
   const search = searchOf(filters.search);
   const where: Prisma.UserWhereInput = {
@@ -63,6 +65,7 @@ export async function listUsers(filters: { search?: string; plan?: "free" | "pre
 }
 
 export async function listSubscriptions(filters: { status?: SubscriptionStatus; page?: number }) {
+  const db = await getDb();
   const page = pageOf(filters.page);
   const where = { status: filters.status };
   const [subscriptions, total] = await Promise.all([
@@ -73,6 +76,7 @@ export async function listSubscriptions(filters: { status?: SubscriptionStatus; 
 }
 
 export async function listPayments(filters: { status?: PaymentStatus; page?: number }) {
+  const db = await getDb();
   const page = pageOf(filters.page);
   const where = { status: filters.status };
   const [payments, total] = await Promise.all([
@@ -83,6 +87,7 @@ export async function listPayments(filters: { status?: PaymentStatus; page?: num
 }
 
 export async function listAuditLogs(filters: { group?: AuditGroup; page?: number } = {}) {
+  const db = await getDb();
   const page = pageOf(filters.page);
   const where = filters.group ? auditWhere(filters.group) : {};
   const [logs, total] = await Promise.all([
@@ -106,6 +111,7 @@ export const adminUserAction = z.discriminatedUnion("action", [
 
 export async function applyUserAction(actorId: string, userId: string, input: z.infer<typeof adminUserAction>): Promise<void> {
   if (userId === actorId) throw new AppError(409, "OWN_ACCOUNT", "Another admin has to change your own account.");
+  const db = await getDb();
   await db.$transaction(async (tx) => {
     // Locks every admin as well, so two admins acting on each other go one after the other and one always remains.
     const locked = await tx.$queryRaw<{ id: string; role: UserRole; status: UserStatus }[]>`
@@ -131,6 +137,7 @@ export async function applyUserAction(actorId: string, userId: string, input: z.
 }
 
 export async function adminSyncSubscription(actorId: string, id: string): Promise<void> {
+  const db = await getDb();
   const subscription = await db.subscription.findUnique({ where: { id } });
   if (!subscription) throw notFound("That subscription");
   // Written first: an admin's request is on record even if the payment provider then fails.

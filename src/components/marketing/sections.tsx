@@ -88,7 +88,7 @@ export function ToolIndex() {
               const tool = TOOLS.find((entry) => entry.slug === slug)!;
               return (
                 <li key={slug} className="border-t border-rule">
-                  <Link href={`/${slug}`} className="group flex items-center gap-4 rounded-control px-3 py-4 transition-colors hover:bg-canary-pale">
+                  <Link href={`/${slug}`} className="group flex items-center gap-4 rounded-control px-3 py-4 transition-colors hover:bg-canary-pale focus-visible:bg-canary-pale">
                     <Icon name={icon} className="size-6 text-ink" />
                     <span className="min-w-0"><span className="block font-semibold text-ink group-hover:underline">{tool.name}</span><span className="block text-sm">{tool.line}</span></span>
                     <Icon name="chevron" className="ml-auto size-5 -rotate-90 text-muted transition-transform group-hover:translate-x-1" />

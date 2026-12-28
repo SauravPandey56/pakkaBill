@@ -15,7 +15,7 @@ import { Icon, type IconName } from "@/components/ui/icons";
 import { Tip } from "@/components/ui/tip";
 import { PREMIUM_PRICE_LABEL } from "@/config/plans";
 import { formatInstant, todayInIndia } from "@/lib/dates";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { formatINR } from "@/lib/money";
 import { changePercent, readRange } from "@/lib/ranges";
 import { requirePageUser } from "@/modules/auth/session";
@@ -62,6 +62,7 @@ const QuickActions = ({ className }: { className: string }) => (
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string }> }) {
   const user = await requirePageUser("/dashboard");
   const range = readRange(await searchParams, todayInIndia());
+  const db = await getDb();
   const [open, stats, recent, entitlements, used, refund] = await Promise.all([
     getOutstanding(user.id), getInsights(user.id, range), listInvoices(user.id), getEntitlements(db, user.id), getUsage(db, user.id),
     refundThatEndedPremium(user.id),

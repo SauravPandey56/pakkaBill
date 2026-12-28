@@ -1,7 +1,6 @@
 import "server-only";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { createTransport, type Transporter } from "nodemailer";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import type { Transporter } from "nodemailer";
 import { brand } from "@/config/brand";
 import { FREE_INVOICE_LIMIT } from "@/config/plans";
 import { formatInstant } from "@/lib/dates";
@@ -14,9 +13,11 @@ interface Mail { to: string; subject: string; text: string; html: string; replyT
 
 let transporter: Transporter | undefined;
 
-function smtp(): Transporter {
+async function smtp(): Promise<Transporter> {
+  if (transporter) return transporter;
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD } = env();
   if (!SMTP_HOST) throw new Error("SMTP_HOST is not set");
+  const { createTransport } = await import("nodemailer");
   return (transporter ??= createTransport({
     host: SMTP_HOST,
     port: SMTP_PORT,
@@ -28,18 +29,48 @@ function smtp(): Transporter {
   }));
 }
 
+async function sendViaResend(message: Mail & { from: string }): Promise<void> {
+  const { RESEND_API_KEY } = env();
+  if (!RESEND_API_KEY) throw new Error("RESEND_API_KEY is not set");
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: message.from,
+      to: [message.to],
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+      ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+    }),
+  });
+  if (!response.ok) {
+    // Do not log the request body (it can hold a one-time code) or the API key.
+    throw new Error(`Resend responded with HTTP ${response.status}`);
+  }
+}
+
 export async function sendMail(mail: Mail): Promise<void> {
   if (!hasEmail(mail.to)) return;
+  const transport = env().MAIL_TRANSPORT;
   const message = { from: env().MAIL_FROM, ...mail };
   try {
-    if (env().MAIL_TRANSPORT === "file") {
+    if (transport === "file") {
       // Local development: read the message in .dev-mail instead of a real inbox.
+      const [{ mkdir, writeFile }, path] = await Promise.all([import("node:fs/promises"), import("node:path")]);
       const directory = path.join(process.cwd(), ".dev-mail");
       await mkdir(directory, { recursive: true });
       await writeFile(path.join(directory, `${Date.now()}-${mail.to.replace(/[^\w.@-]/g, "_")}.json`), JSON.stringify(message, null, 2));
       return;
     }
-    await smtp().sendMail(message);
+    if (transport === "resend") {
+      await sendViaResend(message);
+      return;
+    }
+    await (await smtp()).sendMail(message);
   } catch (error) {
     // The message body can hold a one-time code, so only the reason is logged.
     console.error("Email delivery failed", error instanceof Error ? error.message : "unknown error");
@@ -47,8 +78,21 @@ export async function sendMail(mail: Mail): Promise<void> {
   }
 }
 
-/** Sends without making the caller wait, so response time does not reveal whether an account exists. */
-export const sendInBackground = (mail: Mail): void => void sendMail(mail).catch(() => {});
+/**
+ * Sends without making the caller wait, so response time does not reveal whether an account exists.
+ * In Cloudflare Workers, registers the promise with ctx.waitUntil so it completes after the response.
+ */
+export const sendInBackground = (mail: Mail): void => {
+  const task = sendMail(mail).catch(() => {});
+  try {
+    const { ctx } = getCloudflareContext();
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(task);
+    }
+  } catch {
+    // Outside Cloudflare Workers request context.
+  }
+};
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);

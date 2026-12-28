@@ -2,7 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import type { AuthChallenge, ChallengePurpose } from "@/generated/prisma/client";
 import { hmacSha256, randomToken, safeEqual, sha256 } from "@/lib/crypto";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
@@ -42,6 +42,7 @@ interface StartOptions {
  */
 export async function startChallenge(options: StartOptions): Promise<{ flowToken: string; code: string | null }> {
   await limitSends(options.purpose, options.email, options.device);
+  const db = await getDb();
   const flowToken = randomToken();
   const flowHash = sha256(flowToken);
   const code = options.issue ? newCode() : null;
@@ -68,6 +69,7 @@ const flowGone = () => new AppError(410, "FLOW_EXPIRED", "This verification has 
 /** Issues a fresh code for an open flow, no more than once a minute. */
 export async function resendChallenge(flowToken: string | undefined, purpose: ChallengePurpose, deviceFor: (email: string) => string | undefined): Promise<{ email: string; code: string | null }> {
   if (!flowToken) throw flowGone();
+  const db = await getDb();
   const flowHash = sha256(flowToken);
   const now = Date.now();
   const flow = await db.authChallenge.findUnique({ where: { flowHash } });
@@ -103,6 +105,7 @@ export async function verifyChallenge(
   flowToken: string | undefined, purpose: ChallengePurpose, code: string, approve?: (email: string) => Promise<void>,
 ): Promise<AuthChallenge> {
   if (!flowToken) throw flowGone();
+  const db = await getDb();
   const flowHash = sha256(flowToken);
   const open = { flowHash, purpose, consumedAt: null };
   const { count } = await db.authChallenge.updateMany({

@@ -12,7 +12,9 @@ import { DELETE as remove, GET as read, PUT as update } from "@/app/api/invoices
 import { PATCH as setStatus } from "@/app/api/invoices/[id]/status/route";
 import { GET as list, POST as create } from "@/app/api/invoices/route";
 import { POST as toolDocument } from "@/app/api/tools/document/route";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
+let db: Awaited<ReturnType<typeof getDb>>;
+beforeAll(async () => { db = await getDb(); });
 import { resetEnvCache } from "@/lib/env";
 import { parseDecimal } from "@/lib/money";
 import { applyUserAction } from "@/modules/admin/service";

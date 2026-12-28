@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "./db";
+import { getDb } from "./db";
 import { AppError } from "./errors";
 
 /**
@@ -8,6 +8,7 @@ import { AppError } from "./errors";
  * `cost` makes one heavy request count for several.
  */
 export async function rateLimit(key: string, limit: number, windowSeconds: number, cost = 1): Promise<void> {
+  const db = await getDb();
   const [row] = await db.$queryRaw<{ count: number; retry: number }[]>`
     INSERT INTO "RateLimit" ("key", "count", "resetAt")
     VALUES (${key}, ${cost}::int, (now() AT TIME ZONE 'UTC') + make_interval(secs => ${windowSeconds}::int))

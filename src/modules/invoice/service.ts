@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma, type InvoiceStatus } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { dateColumnToIso, financialYear, todayInIndia } from "@/lib/dates";
-import { db, uniqueViolation, type Db, type Tx } from "@/lib/db";
+import { getDb, uniqueViolation, type Db, type Tx } from "@/lib/db";
 import { AppError, notFound } from "@/lib/errors";
 import { paiseToDecimal, parseDecimal } from "@/lib/money";
 import { isId, pageOf, searchOf } from "@/lib/paging";
@@ -138,6 +138,7 @@ const paidAt = (next: InvoiceStatus, current?: InvoiceStatus) => (next !== "PAID
  * Repeating a call with the same idempotency key returns the first invoice.
  */
 export async function createInvoice(userId: string, input: InvoiceInput, idempotencyKey: string, now: Date = new Date()): Promise<{ id: string; created: boolean }> {
+  const db = await getDb();
   const { data, items } = invoiceColumns(input);
   const byKey = { userId_idempotencyKey: { userId, idempotencyKey } };
   try {
@@ -165,6 +166,7 @@ export async function createInvoice(userId: string, input: InvoiceInput, idempot
 }
 
 export async function updateInvoice(userId: string, id: string, input: InvoiceInput): Promise<void> {
+  const db = await getDb();
   const { data, items } = invoiceColumns(input);
   try {
     await db.$transaction(async (tx) => {
@@ -191,6 +193,7 @@ export async function updateInvoice(userId: string, id: string, input: InvoiceIn
 }
 
 export async function setInvoiceStatus(userId: string, id: string, status: InvoiceStatus): Promise<void> {
+  const db = await getDb();
   await db.$transaction(async (tx) => {
     const current = await lockInvoice(tx, userId, id);
     if (current.status === "CANCELLED") throw new AppError(409, "CANCELLED", "A cancelled invoice cannot change status.");
@@ -203,6 +206,7 @@ export async function setInvoiceStatus(userId: string, id: string, status: Invoi
 
 /** Deleting does not give quota back: InvoiceUsage is never decremented. */
 export async function deleteInvoice(userId: string, id: string): Promise<void> {
+  const db = await getDb();
   await db.$transaction(async (tx) => {
     const { number, status, grandTotal } = await lockInvoice(tx, userId, id);
     await tx.invoice.delete({ where: { id, userId } });
@@ -267,6 +271,7 @@ function hydrate(row: InvoiceRow): { id: string; input: InvoiceInput; result: Gs
 }
 
 export async function getInvoice(userId: string, id: string) {
+  const db = await getDb();
   const row = isId(id) && await db.invoice.findFirst({ where: { id, userId }, include: withItems });
   if (!row) throw notFound("That invoice");
   return hydrate(row);
@@ -286,6 +291,7 @@ export interface InvoiceFilters {
 }
 
 export async function listInvoices(userId: string, filters: InvoiceFilters = {}) {
+  const db = await getDb();
   const page = pageOf(filters.page);
   const search = searchOf(filters.search);
   const where: Prisma.InvoiceWhereInput = {
@@ -331,6 +337,7 @@ export type InvoiceListItem = Awaited<ReturnType<typeof listInvoices>>["invoices
 
 /** The next free number in the current financial year, continuing the most recent invoice. */
 export async function suggestInvoiceNumber(userId: string, now: Date = new Date()): Promise<string> {
+  const db = await getDb();
   const year = financialYear(todayInIndia(now));
   const [latest, profile] = await Promise.all([
     db.invoice.findFirst({ where: { userId, financialYear: year }, orderBy: { createdAt: "desc" }, select: { number: true } }),
@@ -348,6 +355,7 @@ export async function suggestInvoiceNumber(userId: string, now: Date = new Date(
 
 /** The latest details used for each customer, for autofill. */
 export async function recentCustomers(userId: string): Promise<CustomerInput[]> {
+  const db = await getDb();
   // The database picks one row for each customer. Prisma's own "distinct" would load every invoice first.
   const rows = await db.$queryRaw<{ customer: CustomerInput }[]>`
     SELECT "customer" FROM (
@@ -356,6 +364,8 @@ export async function recentCustomers(userId: string): Promise<CustomerInput[]> 
   return rows.map((row) => row.customer);
 }
 
-export const listTemplates = () =>
-  db.invoiceTemplate.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { key: true, name: true, description: true, tier: true } });
+export async function listTemplates() {
+  const db = await getDb();
+  return db.invoiceTemplate.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { key: true, name: true, description: true, tier: true } });
+}
 export type TemplateOption = Awaited<ReturnType<typeof listTemplates>>[number];

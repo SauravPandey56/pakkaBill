@@ -7,7 +7,7 @@ import type { UserRole } from "@/generated/prisma/client";
 import { SESSION_COOKIE, cookieNameFor } from "@/config/session";
 import { audit } from "@/lib/audit";
 import { randomToken, safeEqual, sha256 } from "@/lib/crypto";
-import { db, type Tx } from "@/lib/db";
+import { getDb, type Tx } from "@/lib/db";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 
@@ -47,6 +47,7 @@ export const readSessionToken = (jar: CookieReader): string | undefined => jar.g
  * in ends here too, so email, a password reset and Google cannot sign that admin in.
  */
 export async function createSession(userId: string, userAgent: string | null, checked: { passwordHash?: string; adminUsername?: string } = {}): Promise<string> {
+  const db = await getDb();
   const token = randomToken();
   const now = Date.now();
   await db.$transaction(async (tx) => {
@@ -74,6 +75,7 @@ export function clearSessionCookie(response: NextResponse): void {
 
 /** Returns the user for a cookie value, or null if it is unknown, expired or suspended. */
 export async function resolveSession(token: string): Promise<SessionUser | null> {
+  const db = await getDb();
   const session = await db.session.findUnique({
     where: { tokenHash: sha256(token) },
     include: { user: { select: { id: true, email: true, adminUsername: true, name: true, role: true, status: true } } },
@@ -88,7 +90,10 @@ export async function resolveSession(token: string): Promise<SessionUser | null>
   return { id, email, adminUsername, name, role, sessionId: session.id, signedInAt: session.createdAt };
 }
 
-export const revokeSession = (token: string) => db.session.deleteMany({ where: { tokenHash: sha256(token) } });
+export async function revokeSession(token: string) {
+  const db = await getDb();
+  return db.session.deleteMany({ where: { tokenHash: sha256(token) } });
+}
 
 /** Ends every other session and gives this one a new token, so a copied cookie stops working too. */
 export async function renewSession(tx: Tx, user: SessionUser): Promise<{ token: string; count: number }> {

@@ -2,7 +2,7 @@ import "server-only";
 import type { ChallengePurpose, UserRole } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { sha256 } from "@/lib/crypto";
-import { db, uniqueViolation } from "@/lib/db";
+import { getDb, uniqueViolation } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
 import { accountExistsMail, passwordChangedMail, registrationCodeMail, resetCodeMail, sendInBackground, sendMail } from "@/modules/mail/send";
@@ -27,6 +27,7 @@ function assertLongEnough(role: UserRole, password: string, field: string): void
  * the same for a new and an already registered address.
  */
 export async function beginRegistration(input: { name: string; email: string; password: string }): Promise<string> {
+  const db = await getDb();
   const [existing, passwordHash] = await Promise.all([
     db.user.findUnique({ where: { email: input.email }, select: { id: true } }),
     hashPassword(input.password),
@@ -40,6 +41,7 @@ export async function beginRegistration(input: { name: string; email: string; pa
 
 export async function completeRegistration(flowToken: string | undefined, code: string): Promise<SignIn> {
   const flow = await verifyChallenge(flowToken, "REGISTER", code);
+  const db = await getDb();
   try {
     const user = await db.user.create({
       data: { email: flow.email, name: flow.pendingName ?? "", passwordHash: flow.pendingPasswordHash, emailVerifiedAt: new Date() },
@@ -72,6 +74,7 @@ async function checkLogin(identity: { email: string } | { adminUsername: string 
     await rateLimit(`login-pair:${emailKey}:${ip}`, 8, 900);
     await rateLimit(`login-email:${emailKey}`, 30, 3600);
   }
+  const db = await getDb();
   const user = await db.user.findUnique({ where: identity, select: { id: true, email: true, adminUsername: true, passwordHash: true, status: true, role: true } });
   // verifyPassword does the same work when the account or its password is missing. An admin with a
   // username is refused by email even with the right password, in the same words as a wrong one.
@@ -94,6 +97,7 @@ export const loginAdmin = (username: string, password: string, ip: string, devic
 
 /** An admin with a username gets no code, and the same reply as an unknown address: "npm run admin:password" is their way back in. */
 export async function beginPasswordReset(email: string, device?: string): Promise<string> {
+  const db = await getDb();
   const user = await db.user.findUnique({ where: { email }, select: { status: true, adminUsername: true } });
   const { flowToken, code } = await startChallenge({ purpose: "RESET_PASSWORD", email, device, issue: user?.status === "ACTIVE" && !user.adminUsername });
   if (code) sendInBackground(resetCodeMail(email, code));
@@ -101,6 +105,7 @@ export async function beginPasswordReset(email: string, device?: string): Promis
 }
 
 export async function completePasswordReset(flowToken: string | undefined, code: string, password: string): Promise<SignIn> {
+  const db = await getDb();
   const { email } = await verifyChallenge(flowToken, "RESET_PASSWORD", code, async (owner) => {
     const user = await db.user.findUnique({ where: { email: owner }, select: { role: true, status: true, adminUsername: true } });
     if (user?.status !== "ACTIVE") throw suspended();
@@ -123,6 +128,7 @@ export async function completePasswordReset(flowToken: string | undefined, code:
 /** Changes a password from settings, or sets the first one on a Google-only account. Returns the new session token. */
 export async function changePassword(user: SessionUser, currentPassword: string, newPassword: string): Promise<string> {
   await rateLimit(`password-change:${user.id}`, 8, 900);
+  const db = await getDb();
   const { passwordHash } = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { passwordHash: true } });
   if (!passwordHash) requireRecentLogin(user);
   else if (!(await verifyPassword(currentPassword, passwordHash))) {
@@ -141,6 +147,7 @@ export async function changePassword(user: SessionUser, currentPassword: string,
 
 /** Removes Google as a way to log in, unless it is the only one. */
 export async function disconnectGoogle(user: SessionUser): Promise<void> {
+  const db = await getDb();
   await db.$transaction(async (tx) => {
     const { count } = await tx.account.deleteMany({ where: { userId: user.id, provider: "GOOGLE", user: { passwordHash: { not: null } } } });
     if (count === 0) throw new AppError(409, "ONLY_LOGIN", "Google is your only way to log in. Add a password first.");
@@ -150,6 +157,7 @@ export async function disconnectGoogle(user: SessionUser): Promise<void> {
 
 /** How this person can sign in, and where they are signed in now. */
 export async function getSignInDetails(user: { id: string; sessionId: string }) {
+  const db = await getDb();
   const { passwordHash, accounts, sessions } = await db.user.findUniqueOrThrow({
     where: { id: user.id },
     select: {

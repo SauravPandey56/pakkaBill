@@ -1,10 +1,11 @@
 import "server-only";
 import { BUSINESS_TIME_ZONE } from "@/config/plans";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { bucketsOf, type DateRange } from "@/lib/ranges";
 
 /** Business figures for the admin summary. Every number is counted from the tables, by Indian calendar date. */
 export async function getAdminInsights(range: DateRange) {
+  const db = await getDb();
   const { from, to, previous } = range;
   const format = range.grain === "day" ? "YYYY-MM-DD" : "YYYY-MM";
   const [joined, payments, [people], [before]] = await Promise.all([

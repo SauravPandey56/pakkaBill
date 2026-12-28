@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { getBusiness, listAssets } from "@/modules/business/service";
 import { getEntitlements } from "@/modules/subscription/entitlements";
 import { getUsage } from "./quota";
@@ -7,6 +7,7 @@ import { listTemplates, recentCustomers } from "./service";
 
 /** What the editor screen needs besides the invoice itself. */
 export async function editorContext(userId: string) {
+  const db = await getDb();
   const [business, assets, entitlements, used, past, templates] = await Promise.all([
     getBusiness(userId), listAssets(userId), getEntitlements(db, userId), getUsage(db, userId), recentCustomers(userId), listTemplates(),
   ]);

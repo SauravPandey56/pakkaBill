@@ -325,7 +325,7 @@ test("signed-in pages always load fresh from the public site, so they keep their
     return page.evaluate(async () => {
       document.body.insertAdjacentHTML("beforeend", '<img src="data:," onerror="window.injectedRan = true">');
       const checkout = Object.assign(document.createElement("script"), { src: "https://checkout.razorpay.com/v1/checkout.js" });
-      await new Promise((resolve) => { checkout.onload = checkout.onerror = resolve; document.head.append(checkout); });
+      await new Promise((resolve) => { checkout.onload = checkout.onerror = resolve; document.head.appendChild(checkout); });
       await new Promise((resolve) => setTimeout(resolve, 300));
       return { checkoutLoaded: "checkoutLoaded" in window, injectedRan: "injectedRan" in window };
     });

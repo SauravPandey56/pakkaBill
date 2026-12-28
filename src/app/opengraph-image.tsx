@@ -1,8 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { ImageResponse } from "next/og";
 import { brand } from "@/config/brand";
 import { FREE_INVOICE_LIMIT } from "@/config/plans";
+import { isCloudflareWorkers } from "@/lib/runtime";
 
 export const alt = `${brand.name}: ${brand.tagline}`;
 export const size = { width: 1200, height: 630 };
@@ -12,9 +14,21 @@ export const contentType = "image/png";
 const INK = "#1c2136";
 const CANARY = "#f3d73a";
 
+async function loadHeadingFont(): Promise<ArrayBuffer> {
+  if (isCloudflareWorkers()) {
+    const { env } = await getCloudflareContext({ async: true });
+    if (!env.ASSETS) throw new Error("ASSETS binding is not configured for OpenGraph font");
+    const response = await env.ASSETS.fetch(new URL("/fonts/AnekDevanagari_800ExtraBold.ttf", "https://assets.local"));
+    if (!response.ok) throw new Error(`Failed to load AnekDevanagari_800ExtraBold.ttf (HTTP ${response.status})`);
+    return response.arrayBuffer();
+  }
+  const bytes = await readFile(path.join(process.cwd(), "src/assets/fonts/AnekDevanagari_800ExtraBold.ttf"));
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
 /** The share card, drawn once at build time. */
 export default async function OpenGraphImage() {
-  const font = await readFile(path.join(process.cwd(), "src/assets/fonts/AnekDevanagari_800ExtraBold.ttf"));
+  const font = await loadHeadingFont();
   const leaf = (background: string, left: number, top: number, rotate: number) => (
     <div style={{ position: "absolute", left, top, width: 330, height: 460, background, border: `4px solid ${INK}`, borderRadius: 8, transform: `rotate(${rotate}deg)`, display: "flex", flexDirection: "column", padding: 34, gap: 20 }}>
       <div style={{ width: 150, height: 18, background: INK }} />

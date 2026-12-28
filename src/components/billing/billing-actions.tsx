@@ -24,7 +24,7 @@ function loadCheckout(): Promise<void> {
     const script = Object.assign(document.createElement("script"), { src: CHECKOUT_SRC, async: true });
     script.onload = () => resolve();
     script.onerror = () => { script.remove(); reject(new ApiError(0, "CHECKOUT", "The payment window could not load. Check your connection or ad blocker and try again.")); };
-    document.head.append(script);
+    document.head.appendChild(script);
   });
 }
 

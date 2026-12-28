@@ -7,14 +7,16 @@ const optional = z.preprocess(blankToUndefined, z.string().optional());
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   APP_URL: z.url().transform((url) => url.replace(/\/$/, "")),
-  DATABASE_URL: z.string().min(1),
+  /** Optional in Cloudflare Workers when the HYPERDRIVE binding supplies the database connection. */
+  DATABASE_URL: optional,
   AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters"),
   /** The last part of the admin address, /admin/{secret}. Without a valid one there are no admin pages: see env(). */
   ADMIN_ROUTE_SECRET: optional,
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
-  MAIL_TRANSPORT: z.enum(["smtp", "file"]).default("smtp"),
+  MAIL_TRANSPORT: z.enum(["smtp", "file", "resend"]).default("smtp"),
   MAIL_FROM: z.string().default("PakkaBill <no-reply@example.com>"),
   SUPPORT_EMAIL: z.preprocess(blankToUndefined, z.email().optional()),
+  RESEND_API_KEY: optional,
   SMTP_HOST: optional,
   SMTP_PORT: z.coerce.number().int().default(587),
   SMTP_USER: optional,

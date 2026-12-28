@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
+let db: Awaited<ReturnType<typeof getDb>>;
+beforeAll(async () => { db = await getDb(); });
 import { resetEnvCache } from "@/lib/env";
 import { handleRazorpayWebhook } from "@/modules/payment/webhook";
 import { getEntitlements, grantsPremium } from "@/modules/subscription/entitlements";

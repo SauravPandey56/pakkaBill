@@ -1,23 +1,69 @@
 import "server-only";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import path from "node:path";
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import type { ComponentProps, ReactNode } from "react";
 import { brand } from "@/config/brand";
+import { isCloudflareWorkers } from "@/lib/runtime";
 import type { DocumentView, ReceiptView } from "@/modules/documents/view";
 import { DEFAULT_BRAND_COLOR, readableOn, templateStyle } from "@/modules/documents/templates";
 
 const FAMILY = "Anek";
-const fontFile = (name: string) => path.join(process.cwd(), "src", "assets", "fonts", `AnekDevanagari_${name}.ttf`);
+const FONT_WEIGHTS = [
+  { name: "400Regular", weight: 400 },
+  { name: "600SemiBold", weight: 600 },
+  { name: "800ExtraBold", weight: 800 },
+] as const;
+
+let fontsReady: Promise<void> | null = null;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  // Chunk to avoid call-stack limits with String.fromCharCode on ~400 KB font files.
+  const CHUNK = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
+async function loadFontDataUrl(assets: Fetcher, name: string): Promise<string> {
+  const response = await assets.fetch(new URL(`/fonts/AnekDevanagari_${name}.ttf`, "https://assets.local"));
+  if (!response.ok) throw new Error(`Failed to load font AnekDevanagari_${name}.ttf (HTTP ${response.status})`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return `data:font/ttf;base64,${bytesToBase64(bytes)}`;
+}
 
 // One family with Latin, Devanagari and the rupee sign.
-Font.register({
-  family: FAMILY,
-  fonts: [
-    { src: fontFile("400Regular"), fontWeight: 400 },
-    { src: fontFile("600SemiBold"), fontWeight: 600 },
-    { src: fontFile("800ExtraBold"), fontWeight: 800 },
-  ],
-});
+// In Cloudflare Workers, load from the ASSETS binding as data URLs so no filesystem access is needed.
+export function ensureFontsRegistered(): Promise<void> {
+  if (fontsReady) return fontsReady;
+  fontsReady = (async () => {
+    if (isCloudflareWorkers()) {
+      const { env } = await getCloudflareContext({ async: true });
+      const assets = env.ASSETS;
+      if (!assets) throw new Error("ASSETS binding is not configured for PDF fonts");
+      const fonts = await Promise.all(
+        FONT_WEIGHTS.map(async ({ name, weight }) => ({
+          src: await loadFontDataUrl(assets, name),
+          fontWeight: weight,
+        })),
+      );
+      Font.register({ family: FAMILY, fonts });
+      return;
+    }
+    const fontFile = (name: string) => path.join(process.cwd(), "src", "assets", "fonts", `AnekDevanagari_${name}.ttf`);
+    Font.register({
+      family: FAMILY,
+      fonts: FONT_WEIGHTS.map(({ name, weight }) => ({ src: fontFile(name), fontWeight: weight })),
+    });
+  })().catch((error) => {
+    fontsReady = null;
+    throw error;
+  });
+  return fontsReady;
+}
+
 // Ordinary words stay whole. Only a run too long for a column is split.
 Font.registerHyphenationCallback((word) => (word.length > 18 ? (word.match(/.{1,12}/gu) ?? [word]) : [word]));
 
@@ -253,7 +299,8 @@ function LinePage({ view, options, copyLabel }: { view: DocumentView; options: P
   );
 }
 
-export function renderLineDocument(view: DocumentView, options: PdfOptions): Promise<Buffer> {
+export async function renderLineDocument(view: DocumentView, options: PdfOptions): Promise<Buffer> {
+  await ensureFontsRegistered();
   return renderToBuffer(
     <Document title={`${view.title} ${view.meta[0]?.value ?? ""}`} author={view.seller.name} creator={brand.name} producer={brand.name}>
       {(options.copies ?? [null]).map((label) => <LinePage key={label} view={view} options={options} copyLabel={label} />)}
@@ -261,7 +308,8 @@ export function renderLineDocument(view: DocumentView, options: PdfOptions): Pro
   );
 }
 
-export function renderReceipt(view: ReceiptView, options: Pick<PdfOptions, "watermark" | "brandColor" | "logo" | "signature">): Promise<Buffer> {
+export async function renderReceipt(view: ReceiptView, options: Pick<PdfOptions, "watermark" | "brandColor" | "logo" | "signature">): Promise<Buffer> {
+  await ensureFontsRegistered();
   const color = options.brandColor || DEFAULT_BRAND_COLOR;
   return renderToBuffer(
     <Document title={`Receipt ${view.number}`} author={view.seller.name} creator={brand.name} producer={brand.name}>

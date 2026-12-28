@@ -1,7 +1,7 @@
 import "server-only";
 import { BUSINESS_TIME_ZONE } from "@/config/plans";
 import { todayInIndia } from "@/lib/dates";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { parseDecimal } from "@/lib/money";
 import { bucketsOf, type DateRange } from "@/lib/ranges";
 
@@ -17,6 +17,7 @@ type Sums = Record<"total" | "taxable" | "cgst" | "sgst" | "igst" | "paid" | "ov
 
 /** What is owed today, whatever the chosen dates. An old unpaid bill must never drop out of sight. */
 export async function getOutstanding(userId: string, now: Date = new Date()): Promise<{ upcoming: Amount; overdue: Amount }> {
+  const db = await getDb();
   const [row] = await db.$queryRaw<{ upcoming: string | null; upcomingCount: number; overdue: string | null; overdueCount: number }[]>`
     SELECT SUM("grandTotal") FILTER (WHERE NOT late)::text AS "upcoming", COUNT(*) FILTER (WHERE NOT late)::int AS "upcomingCount",
            SUM("grandTotal") FILTER (WHERE late)::text AS "overdue", COUNT(*) FILTER (WHERE late)::int AS "overdueCount"
@@ -25,6 +26,7 @@ export async function getOutstanding(userId: string, now: Date = new Date()): Pr
 }
 
 export async function getInsights(userId: string, range: DateRange, now: Date = new Date()) {
+  const db = await getDb();
   const { from, to, previous } = range;
   const format = range.grain === "day" ? "YYYY-MM-DD" : "YYYY-MM";
   const [[sums], [before], invoiced, collected, [collectedBefore], [undated], customers] = await Promise.all([

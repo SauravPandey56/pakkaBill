@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { getAsset, getBusiness } from "@/modules/business/service";
 import { gstInput, type ToolDocument } from "@/modules/documents/schema";
@@ -26,6 +26,7 @@ const fileName = (parts: string[]) => `${parts.join("-").replace(/[^A-Za-z0-9.-]
 /** Everything the plan affects is looked up here, at export time. Callers cannot pass it in. */
 async function brandingFor(userId: string | null) {
   if (!userId) return { watermark: true, brandColor: null, logo: null, signature: null, premiumTemplates: false };
+  const db = await getDb();
   const [entitlements, business, logo, signature] = await Promise.all([
     getEntitlements(db, userId), getBusiness(userId), getAsset(userId, "LOGO"), getAsset(userId, "SIGNATURE"),
   ]);

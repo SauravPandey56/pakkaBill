@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BusinessForm } from "@/components/dashboard/business-form";
 import { PageHead } from "@/components/ui/card";
 import { WhenReady } from "@/components/ui/when-ready";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { requirePageUser } from "@/modules/auth/session";
 import { getBusiness, listAssets } from "@/modules/business/service";
 import { getEntitlements } from "@/modules/subscription/entitlements";
@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: "Business profile" };
 
 export default async function BusinessPage() {
   const user = await requirePageUser("/dashboard/business");
+  const db = await getDb();
   const [business, assets, { branding }] = await Promise.all([getBusiness(user.id), listAssets(user.id), getEntitlements(db, user.id)]);
   return (
     <>

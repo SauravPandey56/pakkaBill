@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Prisma, WebhookStatus } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { sha256 } from "@/lib/crypto";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { syncSubscription } from "@/modules/subscription/service";
 import { applyStatus, grantPaidPeriod, lockSubscription, recordPayment } from "@/modules/subscription/sync";
@@ -30,6 +30,7 @@ export type WebhookOutcome = "processed" | "duplicate" | "ignored";
 
 /** Finds which subscription an event belongs to. A payment or refund event is traced through its provider invoice. */
 async function subscriptionIdFor(event: WebhookPayload): Promise<string | null> {
+  const db = await getDb();
   const direct = event.payload.subscription?.entity.id;
   if (direct) return direct;
   const refundOf = event.payload.refund?.entity.payment_id;
@@ -45,6 +46,7 @@ async function subscriptionIdFor(event: WebhookPayload): Promise<string | null> 
  * from Razorpay, so a late, repeated or mistaken event cannot end Premium by itself.
  */
 async function applyRefundEvent(type: string, refund: RazorpayRefund, providerSubscriptionId: string): Promise<void> {
+  const db = await getDb();
   const local = await db.subscription.findUnique({ where: { providerSubscriptionId } });
   if (!local) return;
   const refunds = await razorpay.listRefunds(refund.payment_id);
@@ -67,6 +69,7 @@ export async function handleRazorpayWebhook(rawBody: Buffer, signature: string |
   const event = eventSchema.parse(JSON.parse(rawBody.toString("utf8")));
   if (event.created_at < Date.now() / 1000 - MAX_AGE_SECONDS) throw new AppError(400, "STALE_EVENT", "This webhook is too old.");
 
+  const db = await getDb();
   const payloadHash = sha256(rawBody.toString("utf8"));
   await db.webhookEvent.createMany({
     // The Zod output holds only the fields listed above, so no contact or card details are kept.

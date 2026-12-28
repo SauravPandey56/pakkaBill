@@ -1,7 +1,9 @@
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { brand } from "@/config/brand";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
+let db: Awaited<ReturnType<typeof getDb>>;
+beforeAll(async () => { db = await getDb(); });
 import { saveAsset } from "@/modules/business/service";
 import { toolDocumentSchema } from "@/modules/documents/schema";
 import { createInvoice } from "@/modules/invoice/service";

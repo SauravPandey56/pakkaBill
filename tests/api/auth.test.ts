@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as googleCallback } from "@/app/api/auth/google/callback/route";
 import { GET as googleStart } from "@/app/api/auth/google/route";
 import { POST as forgot } from "@/app/api/auth/forgot/route";
@@ -12,7 +12,9 @@ import { PATCH as updateAccount } from "@/app/api/account/route";
 import { POST as changePassword } from "@/app/api/account/password/route";
 import { DELETE as signOutOthers } from "@/app/api/account/sessions/route";
 import { GET as invoices } from "@/app/api/invoices/route";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
+let db: Awaited<ReturnType<typeof getDb>>;
+beforeAll(async () => { db = await getDb(); });
 import { latestCode, outbox, PASSWORD, register, TestClient } from "../setup/client";
 
 const google = vi.hoisted(() => ({ claims: {} as Record<string, unknown> }));

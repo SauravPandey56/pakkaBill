@@ -306,7 +306,7 @@ function BillBook({ view, font, anchor, onReady }: SceneProps) {
 
 export default function HeroScene({ onLost, ...props }: SceneProps & { onLost: () => void }) {
   return (
-    <Canvas frameloop="demand" shadows="percentage" dpr={[1, 1.75]} resize={{ scroll: false }} camera={{ position: [0, 0, 12], fov: 28 }}
+    <Canvas style={{ pointerEvents: "none" }} frameloop="demand" shadows="percentage" dpr={[1, 1.75]} resize={{ scroll: false }} camera={{ position: [0, 0, 12], fov: 28 }}
       gl={{ alpha: true, antialias: true, powerPreference: "high-performance", toneMapping: NeutralToneMapping }}
       onCreated={({ gl, scene }) => {
         addStudio(gl, scene);

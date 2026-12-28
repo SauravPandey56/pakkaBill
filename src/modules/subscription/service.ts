@@ -2,7 +2,7 @@ import "server-only";
 import { PREMIUM_PRICE_PAISE } from "@/config/plans";
 import type { Prisma, Subscription, SubscriptionStatus } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
-import { db, uniqueViolation } from "@/lib/db";
+import { getDb, uniqueViolation } from "@/lib/db";
 import { env } from "@/lib/env";
 import { AppError, notFound } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
@@ -13,7 +13,10 @@ import { applyRefunds, applyStatus, grantPaidPeriod, lockSubscription, recordPay
 
 export const LIVE_STATUSES: SubscriptionStatus[] = ["CREATED", "AUTHENTICATED", "ACTIVE", "PENDING", "HALTED", "PAUSED"];
 
-const liveSubscription = (userId: string) => db.subscription.findFirst({ where: { userId, status: { in: LIVE_STATUSES } } });
+async function liveSubscription(userId: string) {
+  const db = await getDb();
+  return db.subscription.findFirst({ where: { userId, status: { in: LIVE_STATUSES } } });
+}
 const checkout = (subscriptionId: string) => ({ subscriptionId, keyId: env().RAZORPAY_KEY_ID! });
 
 /**
@@ -34,6 +37,7 @@ const hasEnded = (remoteStatus: string) => TERMINAL.includes(remoteStatus.toUppe
  * `refunded` is the payment a refund event is about, with its refunds as just read.
  */
 export async function syncSubscription(local: Subscription, refunded?: { paymentId: string; refunds: RazorpayRefund[] }): Promise<Subscription> {
+  const db = await getDb();
   const [remote, { items }] = await Promise.all([razorpay.getSubscription(local.providerSubscriptionId), razorpay.listInvoices(local.providerSubscriptionId)]);
   const invoices = new Map(items.filter((invoice) => invoice.status === "paid" && invoice.payment_id).map((invoice) => [invoice.payment_id!, invoice]));
   const payments = await Promise.all([...new Set([...invoices.keys(), ...(refunded ? [refunded.paymentId] : [])])]
@@ -68,7 +72,10 @@ async function stopRenewal(subscription: Subscription): Promise<void> {
     // either it has already ended, or an admin has to look.
     if (!(error instanceof AppError && error.code === "PAYMENT_PROVIDER_REFUSED")) throw error;
     const { status } = await razorpay.getSubscription(subscription.providerSubscriptionId);
-    if (!hasEnded(status)) await audit(db, { action: "subscription.cancel_failed", targetType: "Subscription", targetId: subscription.id });
+    if (!hasEnded(status)) {
+      const db = await getDb();
+      await audit(db, { action: "subscription.cancel_failed", targetType: "Subscription", targetId: subscription.id });
+    }
   }
 }
 
@@ -85,6 +92,7 @@ async function refundMails(tx: Prisma.TransactionClient, userId: string, { notic
  */
 export async function beginSubscription(userId: string): Promise<{ subscriptionId: string; keyId: string }> {
   await rateLimit(`subscribe:${userId}`, 10, 3600);
+  const db = await getDb();
   const live = await liveSubscription(userId);
   if (live) {
     const current = await syncSubscription(live);
@@ -133,6 +141,7 @@ export async function beginSubscription(userId: string): Promise<{ subscriptionI
  */
 export async function confirmCheckout(userId: string, input: { paymentId: string; signature: string }): Promise<{ active: boolean }> {
   await rateLimit(`confirm:${userId}`, 20, 3600);
+  const db = await getDb();
   // The subscription id comes from our own record, not from the browser.
   const local = await liveSubscription(userId);
   if (!local) throw notFound("That subscription");
@@ -161,6 +170,7 @@ export async function confirmCheckout(userId: string, input: { paymentId: string
 /** Stops renewal. Premium stays on until the paid period ends. */
 export async function cancelSubscription(userId: string): Promise<{ paidUntil: Date | null }> {
   await rateLimit(`cancel:${userId}`, 10, 3600);
+  const db = await getDb();
   const live = await liveSubscription(userId);
   if (!live) throw notFound("An active subscription");
   if (live.cancelAtPeriodEnd) return { paidUntil: live.currentPeriodEnd };
@@ -178,6 +188,7 @@ export async function cancelSubscription(userId: string): Promise<{ paidUntil: D
 
 export async function syncForUser(userId: string): Promise<{ active: boolean }> {
   await rateLimit(`sync:${userId}`, 20, 3600);
+  const db = await getDb();
   const latest = await db.subscription.findFirst({ where: { userId }, orderBy: { createdAt: "desc" } });
   if (latest) await syncSubscription(latest);
   return { active: (await getEntitlements(db, userId)).plan === "PREMIUM" };
@@ -185,6 +196,7 @@ export async function syncForUser(userId: string): Promise<{ active: boolean }> 
 
 /** The full refund that ended this person's latest subscription, for a month after it happened. */
 export async function refundThatEndedPremium(userId: string) {
+  const db = await getDb();
   const latest = await db.subscription.findFirst({
     where: { userId, status: { not: "CREATED" } }, orderBy: { createdAt: "desc" },
     select: { payments: { where: { status: "REFUNDED", refundedAt: { gt: new Date(Date.now() - 30 * 86_400_000) }, periodEnd: { gt: db.payment.fields.refundedAt } }, orderBy: { refundedAt: "desc" }, take: 1 } },
@@ -193,6 +205,7 @@ export async function refundThatEndedPremium(userId: string) {
 }
 
 export async function getBilling(userId: string) {
+  const db = await getDb();
   const [entitlements, subscription, payments] = await Promise.all([
     getEntitlements(db, userId),
     db.subscription.findFirst({ where: { userId, status: { not: "CREATED" } }, orderBy: { createdAt: "desc" } }),

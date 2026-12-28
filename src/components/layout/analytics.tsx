@@ -43,7 +43,7 @@ function loadTag(id: string) {
   const script = document.createElement("script");
   script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
   script.async = true;
-  document.head.append(script);
+  document.head.appendChild(script);
 }
 
 /** GA4, loaded only after the visitor agrees and never in the admin area. Renders nothing when no measurement id is set. */

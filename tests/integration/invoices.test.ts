@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { db } from "@/lib/db";
+import { beforeAll, describe, expect, it } from "vitest";
+import { getDb } from "@/lib/db";
+let db: Awaited<ReturnType<typeof getDb>>;
+beforeAll(async () => { db = await getDb(); });
 import { readRange } from "@/lib/ranges";
 import { getInsights, getOutstanding } from "@/modules/invoice/insights";
 import { createInvoice, deleteInvoice, getInvoice, listInvoices, recentCustomers, setInvoiceStatus, suggestInvoiceNumber, updateInvoice } from "@/modules/invoice/service";

@@ -12,13 +12,14 @@ if (!process.env.DATABASE_URL!.endsWith(`_${process.env.VITEST_POOL_ID}`)) proce
 
 beforeEach(async () => {
   outbox.length = 0;
-  const { db } = await import("@/lib/db");
+  const { getDb } = await import("@/lib/db");
+  const db = await getDb();
   // DELETE, not TRUNCATE: on a handful of rows it avoids a file sync per table.
   // InvoiceTemplate holds migration-seeded reference data and stays.
   await db.$transaction([db.user.deleteMany(), db.authChallenge.deleteMany(), db.webhookEvent.deleteMany(), db.rateLimit.deleteMany(), db.auditLog.deleteMany()]);
 });
 
 afterAll(async () => {
-  const { db } = await import("@/lib/db");
-  await db.$disconnect();
+  const { disconnectDb } = await import("@/lib/db");
+  await disconnectDb();
 });

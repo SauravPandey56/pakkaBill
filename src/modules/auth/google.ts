@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import type { UserStatus } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { randomToken, safeEqual } from "@/lib/crypto";
-import { db, uniqueViolation } from "@/lib/db";
+import { getDb, uniqueViolation } from "@/lib/db";
 import { env, googleConfigured } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { googleLinkedMail, sendInBackground } from "@/modules/mail/send";
@@ -78,6 +78,7 @@ export async function resolveGoogleUser(profile: GoogleProfile, linkTo?: string)
   if (!profile.emailVerified) {
     throw new AppError(403, "GOOGLE_UNVERIFIED", "Google has not verified this email address, so it cannot be used here.");
   }
+  const db = await getDb();
   const identity = { provider: "GOOGLE" as const, providerAccountId: profile.sub };
   const account = await db.account.findUnique({
     where: { provider_providerAccountId: identity }, include: { user: { select: { status: true, adminUsername: true } } },

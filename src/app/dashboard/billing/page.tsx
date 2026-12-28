@@ -7,7 +7,7 @@ import { Notice, Tag } from "@/components/ui/feedback";
 import { Icon } from "@/components/ui/icons";
 import { PREMIUM_PRICE_LABEL } from "@/config/plans";
 import { formatInstant } from "@/lib/dates";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { razorpayConfigured } from "@/lib/env";
 import { formatINR } from "@/lib/money";
 import { requirePageUser } from "@/modules/auth/session";
@@ -19,6 +19,7 @@ export const metadata: Metadata = { title: "Billing" };
 
 export default async function BillingPage() {
   const user = await requirePageUser("/dashboard/billing");
+  const db = await getDb();
   const [{ entitlements, subscription, payments }, used, refund] = await Promise.all([getBilling(user.id), getUsage(db, user.id), refundThatEndedPremium(user.id)]);
   const premium = entitlements.plan === "PREMIUM";
   const until = entitlements.paidUntil && formatInstant(entitlements.paidUntil);

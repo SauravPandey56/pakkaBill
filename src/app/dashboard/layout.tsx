@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/dashboard/app-header";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { accountLabel } from "@/modules/auth/admin-username";
 import { adminBase, currentUser } from "@/modules/auth/session";
 import { getUsage } from "@/modules/invoice/quota";
@@ -14,6 +14,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   // land where they were going. A redirect from here would win the race and lose that address.
   const user = await currentUser();
   if (!user) return children;
+  const db = await getDb();
   const [{ monthlyInvoiceLimit: limit }, used] = await Promise.all([getEntitlements(db, user.id), getUsage(db, user.id)]);
   return <AppShell name={user.name} email={accountLabel(user)} adminHref={user.role === "ADMIN" ? adminBase() : undefined} quota={limit === null ? null : { used: Math.min(used, limit), limit }}>{children}</AppShell>;
 }
